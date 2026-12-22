@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { Chip } from "@/components/base/badges/chip";
+import { SearchField } from "@/components/base/search-field/search-field";
 import { Dropdown, DropdownItem, DropdownPopover, DropdownTrigger } from "@/components/base/dropdown/dropdown";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
@@ -142,6 +143,7 @@ function RowMenu({ onOpenFolder, onDelete, showFolder }: { onOpenFolder: () => v
 
 export default function App() {
   const [url, setUrl] = useState("");
+  const [query, setQuery] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>(() => {
     try {
@@ -294,6 +296,7 @@ export default function App() {
     Others: [],
   };
   const visible = downloads.filter((d) => {
+    if (query && !`${d.filename} ${d.url}`.toLowerCase().includes(query.toLowerCase())) return false;
     if (category === "All") return true;
     if (category === "Downloading") return d.status === "downloading" || d.status === "paused";
     if (category === "Completed") return d.status === "completed";
@@ -428,8 +431,7 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col h-full">
       <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">{category}</h2>
-        <div className="flex items-center gap-4">
-        </div>
+        <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
       </header>
 
       <div className="px-6 py-4 flex gap-2">
