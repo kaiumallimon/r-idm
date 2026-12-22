@@ -27,7 +27,7 @@ Download the latest build from [Releases](https://github.com/kaiumallimon/r-idm/
 
 The extension is not on the Chrome Web Store, install it manually:
 
-1. Download `extension.zip` from the release and unzip it
+1. Download [extension.zip](https://github.com/kaiumallimon/r-idm/releases/latest/download/extension.zip) and unzip it
 2. Open `chrome://extensions`, enable **Developer mode**
 3. Click **Load unpacked** and select the unzipped folder
 4. Keep R-IDM running, downloads in Chrome will offer the R-IDM dialog
