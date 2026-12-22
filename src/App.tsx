@@ -451,7 +451,7 @@ export default function App() {
                 <RevenueChartCard
                   title={`${fmt(Math.round(d.speed))}/s · ${pct.toFixed(1)}%`}
                   className="!h-40"
-                  data={(d.speedHistory?.length ? d.speedHistory : [0, 0]).map((v, i, arr) => ({ label: `${i}s`, current: Math.round(v / 1024), previous: Math.round((arr[Math.max(0, i - 5)] ?? 0) / 1024) }))}
+                  data={(d.speedHistory?.length ? d.speedHistory : [0, 0]).map((v, i, arr) => ({ label: "", current: Math.round(v / 1024), previous: Math.round((arr[Math.max(0, i - 5)] ?? 0) / 1024) }))}
                 />
               </div>
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">

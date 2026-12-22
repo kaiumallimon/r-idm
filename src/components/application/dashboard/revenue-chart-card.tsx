@@ -58,7 +58,7 @@ export const REVENUE_DATA: RevenuePoint[] = [
   { label: "Dec", current: 14703.92, previous: 11924 },
 ];
 
-const formatK = (value: number) => (value >= 1000 ? `$${Math.round(value / 1000)}k` : `$${value}`);
+const formatK = (value: number) => (value >= 1024 ? `${(value / 1024).toFixed(1)} MB/s` : `${Math.round(value)} KB/s`);
 const formatMoney = (value: number) =>
   value.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
@@ -98,8 +98,8 @@ export function RevenueChartCard({
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const gradientId = useId();
 
-  const totalCurrent = data.reduce((sum, point) => sum + point.current, 0);
-  const totalPrevious = data.reduce((sum, point) => sum + point.previous, 0);
+  const totalCurrent = data[data.length - 1]?.current ?? 0;
+  const totalPrevious = data.length ? Math.max(...data.map((p) => p.current)) : 0;
   const hovering = activeIndex !== null && activeIndex < data.length;
   const point = hovering ? data[activeIndex] : null;
 
@@ -128,24 +128,24 @@ export function RevenueChartCard({
               key={activeIndex ?? "total"}
               className="animate-number-fade text-title-1-medium whitespace-nowrap text-text-primary tabular-nums"
             >
-              ${formatMoney(display)}
+              {formatK(display)}
             </p>
             <Chip variant="bold" color={delta.color}>
               {delta.label}
             </Chip>
           </div>
           <p className="text-body-2-medium text-text-tertiary tabular-nums">
-            ${formatMoney(comparison)} {point ? "a year earlier" : "last year"}
+            peak {formatK(comparison)}
           </p>
         </div>
         <dl className="flex shrink-0 items-center gap-4 text-body-2-medium text-text-secondary">
           <div className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-chart-2-active" aria-hidden />
-            <dt>This year</dt>
+            <dt>Now</dt>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-chart-neutral" aria-hidden />
-            <dt>Last year</dt>
+            <dt>Earlier</dt>
           </div>
         </dl>
       </div>
