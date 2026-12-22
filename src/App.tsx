@@ -155,8 +155,8 @@ export default function App() {
   });
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex">
-      <aside className="w-52 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 hidden md:flex md:flex-col sticky top-0 h-screen">
+    <div className="h-screen overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex select-none">
+      <aside className="w-52 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 flex flex-col h-full">
         <h1 className="text-lg font-bold tracking-tight px-2">R-IDM</h1>
         <p className="text-[11px] text-zinc-500 px-2 mb-5">Rust-powered downloads</p>
         <nav className="space-y-1">
@@ -220,7 +220,7 @@ export default function App() {
           </ModalTrigger>
         </div>
       </aside>
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 flex flex-col h-full">
       <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">{category}</h2>
         <div className="flex items-center gap-4">
@@ -253,7 +253,7 @@ export default function App() {
       </div>
       <p className="px-6 text-xs text-zinc-600">Saving to {dir}</p>
 
-      <main className="px-6 py-4 space-y-3">
+      <main className="px-6 py-4 space-y-3 flex-1 overflow-y-auto">
         {visible.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <div className="size-16 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center mb-5">

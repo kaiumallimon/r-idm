@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "r-idm",
+  "productName": "R-IDM",
   "version": "0.1.0",
   "identifier": "com.kaiumallimon.ridm",
   "build": {
@@ -12,9 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "r-idm",
-        "width": 800,
-        "height": 600
+        "title": "R-IDM",
+        "width": 1100,
+        "height": 700,
+        "minWidth": 860,
+        "minHeight": 560,
+        "center": true
       }
     ],
     "security": {
