@@ -460,10 +460,11 @@ export default function App() {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           return (
-            <div key={d.id} className="bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+            <div key={d.id} className="relative overflow-hidden bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+              <span aria-hidden className="pointer-events-none select-none absolute -top-4 right-3 text-7xl font-black leading-none text-zinc-900/[0.06] dark:text-white/[0.06]">{index + 1}</span>
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="font-bold text-base truncate"><span className="text-[var(--ridm-accent)] mr-2">#{index + 1}</span>{d.filename}</p>
+                  <p className="relative font-bold text-base truncate">{d.filename}</p>
                   <p className="text-xs text-zinc-500 truncate">{d.url}</p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
