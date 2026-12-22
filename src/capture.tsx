@@ -9,8 +9,8 @@ const savedTheme = localStorage.getItem("ridm-theme") ?? "dark";
 if (savedTheme === "dark" || (savedTheme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
   document.documentElement.classList.add("dark");
 }
-const accent = localStorage.getItem("ridm-accent");
-if (accent) document.documentElement.style.setProperty("--ridm-accent", accent);
+const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
+document.documentElement.style.setProperty("--ridm-accent", accents[localStorage.getItem("ridm-accent") ?? "Emerald"] ?? accents.Emerald);
 
 function fmt(bytes: number | null): string {
   if (bytes == null) return "unknown";
@@ -41,15 +41,32 @@ function Capture() {
   };
 
   return (
-    <div className="h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 p-5 select-none flex flex-col">
-      <div className="flex items-center gap-2.5"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-8 rounded-lg dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-8 rounded-lg hidden dark:block" /><h1 className="text-base font-semibold">Download with R-IDM</h1></div>
-      <p className="text-sm font-medium break-all mt-2">{info ? info.filename : "Probing..."}</p>
-      <dl className="space-y-2 text-sm mt-4 flex-1">
-        <div className="flex justify-between"><dt className="text-zinc-500">Size</dt><dd>{info ? fmt(info.size) : "..."}</dd></div>
-        <div><dt className="text-zinc-500 mb-0.5">Save to</dt><dd className="break-all text-xs">{dir}</dd></div>
-      </dl>
-      <div className="flex justify-end gap-2">
-        <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
+    <div className="h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 select-none flex flex-col">
+      <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
+        <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-10 rounded-xl dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-10 rounded-xl hidden dark:block" />
+        <div className="min-w-0">
+          <h1 className="text-base font-semibold leading-tight">Download with R-IDM</h1>
+          <p className="text-xs text-zinc-500 truncate">{info ? info.filename : "Probing..."}</p>
+        </div>
+      </div>
+      <div className="px-5 py-4 flex-1">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
+            <p className="text-[11px] font-medium text-zinc-500">Size</p>
+            <p className="text-sm font-semibold mt-1">{info ? fmt(info.size) : "..."}</p>
+          </div>
+          <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
+            <p className="text-[11px] font-medium text-zinc-500">Resume support</p>
+            <p className="text-sm font-semibold mt-1">{info ? (info.supportsRange ? "Yes" : "No") : "..."}</p>
+          </div>
+        </div>
+        <div className="mt-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
+          <p className="text-[11px] font-medium text-zinc-500">Save to</p>
+          <p className="text-xs font-medium mt-1 break-all">{dir}</p>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40">
+        <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
         <button onClick={start} disabled={!info} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50">Start download</button>
       </div>
     </div>

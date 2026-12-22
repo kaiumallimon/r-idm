@@ -13,7 +13,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiSpeedLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -157,9 +157,28 @@ function categoryDir(base: string, filename: string) {
   const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].includes(ext));
   return cat ? `${base}/${cat}` : base;
 }
+function FileIcon({ filename, completed }: { filename: string; completed: boolean }) {
+  const ext = (filename.split(".").pop() ?? "").toLowerCase();
+  const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].map((e) => e.toLowerCase()).includes(ext));
+  const conf: Record<string, [typeof RiFileLine, string]> = {
+    Video: [RiFilmLine, "bg-violet-500/15 text-violet-500"],
+    Music: [RiMusicLine, "bg-pink-500/15 text-pink-500"],
+    Documents: [RiFileTextLine, "bg-blue-500/15 text-blue-500"],
+    Programs: [RiWindowLine, "bg-amber-500/15 text-amber-500"],
+    Compressed: [RiArchiveLine, "bg-orange-500/15 text-orange-500"],
+  };
+  const [Icon, cls] = conf[cat ?? ""] ?? [RiFileLine, "bg-zinc-500/15 text-zinc-500"];
+  return (
+    <div className={`relative size-11 shrink-0 rounded-xl flex items-center justify-center ${cls}`}>
+      <Icon className="size-5" />
+      {completed && <span className="absolute -bottom-1 -right-1 size-4 rounded-full bg-emerald-500 text-white flex items-center justify-center animate-[ridm-pop_.3s_ease]"><RiCheckLine className="size-3" /></span>}
+    </div>
+  );
+}
 
 export default function App() {
   const [url, setUrl] = useState("");
+  const [newOpen, setNewOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>(() => {
@@ -179,6 +198,17 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("ridm-downloads", JSON.stringify(downloads));
   }, [downloads]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); setNewOpen(true); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>('input[placeholder="Search downloads"]')?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
@@ -324,17 +354,19 @@ export default function App() {
     ...CATEGORY_EXTS,
     Others: [],
   };
-  const visible = downloads.filter((d) => {
-    if (query && !`${d.filename} ${d.url}`.toLowerCase().includes(query.toLowerCase())) return false;
-    if (category === "All") return true;
-    if (category === "Downloading") return d.status === "downloading" || d.status === "paused";
-    if (category === "Completed") return d.status === "completed";
+  const inCategory = (d: Download, c: string) => {
+    if (c === "All") return true;
+    if (c === "Downloading") return d.status === "downloading" || d.status === "paused";
+    if (c === "Completed") return d.status === "completed";
     const ext = d.filename.split(".").pop() ?? "";
-    if (category === "Others") {
-      return !["Video", "Music", "Documents", "Programs", "Compressed"].some((c) => categories[c].includes(ext));
+    if (c === "Others") {
+      return !["Video", "Music", "Documents", "Programs", "Compressed"].some((k) => categories[k].includes(ext));
     }
-    return categories[category].includes(ext);
-  });
+    return categories[c].includes(ext);
+  };
+  const visible = downloads.filter((d) =>
+    (!query || `${d.filename} ${d.url}`.toLowerCase().includes(query.toLowerCase())) && inCategory(d, category));
+  const totalSpeed = downloads.filter((d) => d.status === "downloading").reduce((sum, d) => sum + d.speed, 0);
 
   return (
     <div className="h-screen overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex select-none">
@@ -352,11 +384,13 @@ export default function App() {
                 className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"}`}>
                 <Icon className="size-4 shrink-0" />
                 {c}
+                <span className="ml-auto text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">{downloads.filter((d) => inCategory(d, c)).length}</span>
               </button>
             );
           })}
         </nav>
         <div className="mt-auto -mx-4 px-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+          <p className="flex items-center gap-2 text-xs text-zinc-500 px-3 pb-2"><RiSpeedLine className="size-4" />{totalSpeed > 0 ? `${fmt(Math.round(totalSpeed))}/s total` : "Idle"}</p>
           <ModalTrigger>
             <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
             <Modal size="xl">
@@ -472,9 +506,8 @@ export default function App() {
         <h2 className="text-base font-semibold">{category}</h2>
         <div className="flex items-center gap-3">
           <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
-          <ModalTrigger>
-            <button className="flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg shrink-0"><RiAddLine className="size-4" />New download</button>
-            <Modal size="md">
+          <button onClick={() => setNewOpen(true)} title="New download (Ctrl+N)" className="flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg shrink-0"><RiAddLine className="size-4" />New download</button>
+          <Modal size="md" isOpen={newOpen} onOpenChange={setNewOpen}>
               {({ close }) => (
                 <div className="-m-2">
                   <div className="flex items-start justify-between px-6 pt-6 pb-5 border-b border-zinc-200 dark:border-zinc-800">
@@ -517,32 +550,41 @@ export default function App() {
                   </div>
                 </div>
               )}
-            </Modal>
-          </ModalTrigger>
+          </Modal>
         </div>
       </header>
 
 
-      <main className="px-6 pt-24 pb-4 space-y-3 flex-1 overflow-y-auto">
+      <main className="ridm-scroll px-6 pt-24 pb-4 space-y-3 flex-1 overflow-y-auto">
         {visible.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 hidden dark:block" />
             <h3 className="text-base font-semibold mb-1">No downloads yet</h3>
-            <p className="text-sm text-zinc-500 max-w-xs">Click New download and R-IDM will fetch it with segmented, resumable downloads.</p>
+            <p className="text-sm text-zinc-500 max-w-xs">Segmented, resumable downloads with dynamic pieces.</p>
+            <button onClick={() => setNewOpen(true)} className="mt-5 flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg"><RiAddLine className="size-4" />New download</button>
           </div>
         )}
         {visible.map((d, index) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           return (
-            <div key={d.id} className="relative overflow-hidden bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+            <div key={d.id} className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 animate-[ridm-in_.25s_ease]">
               <span aria-hidden className="pointer-events-none select-none absolute -top-4 right-3 text-7xl font-black leading-none text-zinc-900/[0.06] dark:text-white/[0.06]">{index + 1}</span>
               <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="relative font-bold text-base truncate">{d.filename}</p>
-                  <p className="text-xs text-zinc-500 truncate">{d.url}</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <FileIcon filename={d.filename} completed={d.status === "completed"} />
+                  <div className="min-w-0">
+                    <p className="relative font-bold text-base truncate">{d.filename}</p>
+                    <p className="text-xs text-zinc-500 truncate">{d.url}</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {d.status === "downloading" && <button title="Pause" onClick={() => pause(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPauseLine className="size-4" /></button>}
+                    {(d.status === "paused" || d.status === "ready" || d.status === "failed") && <button title={d.status === "paused" ? "Resume" : "Start"} onClick={() => start(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPlayLine className="size-4" /></button>}
+                    {d.status === "completed" && <button title="Open folder" onClick={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiFolderOpenLine className="size-4" /></button>}
+                    <button title="Delete" onClick={() => { setDeleting(d); setDeleteSource(false); }} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-red-500/10 hover:text-red-500"><RiDeleteBinLine className="size-4" /></button>
+                  </div>
                   <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
                   <RowMenu showFolder={d.status === "completed"}
                     onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))}
@@ -554,6 +596,13 @@ export default function App() {
                     onProperties={() => setPropsFor(d)} />
                 </div>
               </div>
+              {d.status === "failed" && (
+                <div className="mt-3 flex items-center gap-2.5 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-xl px-3.5 py-2.5 text-xs">
+                  <RiErrorWarningLine className="size-4 shrink-0" />
+                  <span className="flex-1 break-all">{d.error || "Download failed"}</span>
+                  <button onClick={() => start(d)} className="shrink-0 font-semibold bg-red-500 text-white px-3 py-1 rounded-lg hover:opacity-90">Retry</button>
+                </div>
+              )}
               {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span>{d.status === "completed" ? fmt(d.size) : <><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}</>}</span>
