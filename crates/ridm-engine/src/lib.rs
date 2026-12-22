@@ -20,9 +20,15 @@ pub struct Probe {
 /// Uses HEAD first; some servers refuse HEAD, then falls back to a
 /// 1-byte Range GET, which also proves Range support directly.
 pub async fn probe(url: &str) -> Result<Probe, Box<dyn std::error::Error + Send + Sync>> {
-    let client = reqwest::Client::new();
-    let head = client.head(url).send().await;
-    if let Ok(resp) = head {
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()?;
+    let head = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        client.head(url).send(),
+    )
+    .await;
+    if let Ok(Ok(resp)) = head {
         if resp.status().is_success() {
             let headers = resp.headers().clone();
             let size = headers
