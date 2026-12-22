@@ -59,8 +59,6 @@ export const REVENUE_DATA: RevenuePoint[] = [
 ];
 
 const formatK = (value: number) => (value >= 1024 ? `${(value / 1024).toFixed(1)} MB/s` : `${Math.round(value)} KB/s`);
-const formatMoney = (value: number) =>
-  value.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
 function describeDelta(current: number, previous: number) {
   if (previous === 0) return { label: "New", color: "neutral" as const };
