@@ -1,51 +1,163 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { listen } from "@tauri-apps/api/event";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+type Status = "probing" | "ready" | "downloading" | "completed" | "failed";
+interface Download {
+  id: string;
+  url: string;
+  filename: string;
+  size: number | null;
+  supportsRange: boolean;
+  downloaded: number;
+  status: Status;
+  error?: string;
+  speed: number;
+  lastTick: number;
+  lastBytes: number;
+}
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+function fmt(bytes: number | null): string {
+  if (bytes == null) return "unknown";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
+  return `${(bytes / 1073741824).toFixed(2)} GB`;
+}
+
+export default function App() {
+  const [url, setUrl] = useState("");
+  const [segments, setSegments] = useState(8);
+  const [downloads, setDownloads] = useState<Download[]>([]);
+  const [dir, setDir] = useState("");
+  const downloadsRef = useRef<Download[]>([]);
+  downloadsRef.current = downloads;
+
+  useEffect(() => {
+    invoke<string>("default_download_dir").then(setDir);
+    const unlisten = listen<{ id: string; downloaded: number; total: number | null; status: string; error: string | null }>(
+      "download-progress",
+      (event) => {
+        const { id, downloaded, status, error } = event.payload;
+        setDownloads((prev) =>
+          prev.map((d) => {
+            if (d.id !== id) return d;
+            if (status === "completed") return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0 };
+            if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
+            const now = Date.now();
+            const dt = (now - d.lastTick) / 1000;
+            let speed = d.speed;
+            let lastTick = d.lastTick;
+            let lastBytes = d.lastBytes;
+            if (dt >= 0.5) {
+              const instant = (downloaded - d.lastBytes) / dt;
+              speed = speed === 0 ? instant : speed * 0.7 + instant * 0.3;
+              lastTick = now;
+              lastBytes = downloaded;
+            }
+            return { ...d, downloaded, speed, lastTick, lastBytes };
+          })
+        );
+      }
+    );
+    return () => { unlisten.then((f) => f()); };
+  }, []);
+
+  async function addDownload() {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    const id = crypto.randomUUID();
+    setDownloads((prev) => [
+      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, lastTick: Date.now(), lastBytes: 0 },
+      ...prev,
+    ]);
+    setUrl("");
+    try {
+      const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url: trimmed });
+      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, status: "ready" } : d));
+    } catch (e) {
+      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: trimmed, status: "failed", error: String(e) } : d));
+    }
+  }
+
+  async function start(d: Download) {
+    setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
+    await invoke("start_download", { id: d.id, url: d.url, dest: `${dir}/${d.filename}`, segments });
   }
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+      <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">R-IDM</h1>
+          <p className="text-xs text-zinc-500">Rust-powered Internet Download Manager</p>
+        </div>
+        <label className="text-xs text-zinc-400 flex items-center gap-2">
+          Segments
+          <select value={segments} onChange={(e) => setSegments(Number(e.target.value))} className="bg-zinc-900 border border-zinc-700 rounded-md px-2 py-1 text-zinc-100">
+            {[1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      </header>
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
+      <div className="px-6 py-4 flex gap-2">
         <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && addDownload()}
+          placeholder="Paste download URL..."
+          className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-emerald-500 placeholder:text-zinc-600"
         />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+        <button onClick={addDownload} className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm px-5 rounded-lg">
+          Add
+        </button>
+      </div>
+      <p className="px-6 text-xs text-zinc-600">Saving to {dir}</p>
+
+      <main className="px-6 py-4 space-y-3">
+        {downloads.length === 0 && (
+          <div className="text-center py-20 text-zinc-600">
+            <p className="text-4xl mb-3">↓</p>
+            <p className="text-sm">No downloads yet. Paste a URL above to start.</p>
+          </div>
+        )}
+        {downloads.map((d) => {
+          const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
+          const eta = d.speed > 0 && d.size ? Math.round((d.size - d.downloaded) / d.speed) : null;
+          return (
+            <div key={d.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="font-medium text-sm truncate">{d.filename}</p>
+                  <p className="text-xs text-zinc-500 truncate">{d.url}</p>
+                </div>
+                <span className={`text-xs font-medium px-2 py-1 rounded-full shrink-0 ${
+                  d.status === "completed" ? "bg-emerald-500/15 text-emerald-400" :
+                  d.status === "failed" ? "bg-red-500/15 text-red-400" :
+                  d.status === "downloading" ? "bg-sky-500/15 text-sky-400" :
+                  "bg-zinc-800 text-zinc-400"}`}>
+                  {d.status}
+                </span>
+              </div>
+              <div className="mt-3 h-2 bg-zinc-800 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${d.status === "completed" ? 100 : pct}%` }} />
+              </div>
+              <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
+                <span>{fmt(d.downloaded)} / {fmt(d.size)} · {pct.toFixed(1)}%{d.supportsRange ? " · segmented" : ""}</span>
+                <span>
+                  {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${eta}s` : ""}`}
+                  {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
+                </span>
+              </div>
+              {d.status === "ready" && (
+                <button onClick={() => start(d)} className="mt-3 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg">
+                  Start download
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </main>
+    </div>
   );
 }
-
-export default App;
