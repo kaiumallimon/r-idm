@@ -141,6 +141,19 @@ function RowMenu({ onOpenFolder, onDelete, showFolder }: { onOpenFolder: () => v
   );
 }
 
+const CATEGORY_EXTS: Record<string, string[]> = {
+  Video: ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "ts"],
+  Music: ["mp3", "flac", "wav", "m4a", "ogg"],
+  Documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"],
+  Programs: ["exe", "msi", "dmg", "deb", "rpm", "AppImage", "apk", "iso", "img"],
+  Compressed: ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst"],
+};
+function categoryDir(base: string, filename: string) {
+  const ext = filename.split(".").pop() ?? "";
+  const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].includes(ext));
+  return cat ? `${base}/${cat}` : base;
+}
+
 export default function App() {
   const [url, setUrl] = useState("");
   const [query, setQuery] = useState("");
@@ -199,7 +212,7 @@ export default function App() {
             if (d.id !== id) return d;
             if (status === "completed") {
               if (d.tempOverwrite) {
-                invoke("replace_file", { from: `${dirRef.current}/${d.filename}.ridm-part`, to: `${dirRef.current}/${d.filename}` }).catch((e) => alert(String(e)));
+                invoke("replace_file", { from: `${categoryDir(dirRef.current, d.filename)}/${d.filename}.ridm-part`, to: `${categoryDir(dirRef.current, d.filename)}/${d.filename}` }).catch((e) => alert(String(e)));
               }
               void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false };
@@ -248,7 +261,7 @@ export default function App() {
 
   async function remove(d: Download, deleteFile: boolean) {
     if (d.status === "downloading") await invoke("pause_download", { id: d.id });
-    if (deleteFile) await invoke("delete_download", { dest: `${dir}/${d.filename}` });
+    if (deleteFile) await invoke("delete_download", { dest: `${categoryDir(dir, d.filename)}/${d.filename}` });
     setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
 
@@ -261,7 +274,7 @@ export default function App() {
       }
     }
     if (!force && d.status !== "paused") {
-      const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${dir}/${d.filename}` });
+      const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${categoryDir(dir, d.filename)}/${d.filename}` });
       if (check.exists && !check.resumable) {
         setDuplicate(d);
         return;
@@ -275,7 +288,7 @@ export default function App() {
     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
     const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
     if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
-    await invoke("start_download", { id: d.id, url: d.url, dest: `${dir}/${destName}`, segments });
+    await invoke("start_download", { id: d.id, url: d.url, dest: `${categoryDir(dir, d.filename)}/${destName}`, segments });
   }
 
   useEffect(() => {
@@ -288,11 +301,7 @@ export default function App() {
     All: [],
     Downloading: [],
     Completed: [],
-    Video: ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "ts"],
-    Music: ["mp3", "flac", "wav", "m4a", "ogg"],
-    Documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"],
-    Programs: ["exe", "msi", "dmg", "deb", "rpm", "AppImage", "apk", "iso", "img"],
-    Compressed: ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst"],
+    ...CATEGORY_EXTS,
     Others: [],
   };
   const visible = downloads.filter((d) => {
@@ -471,7 +480,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
-                  <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
+                  <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
                 </div>
               </div>
               {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />}
