@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openPath } from "@tauri-apps/plugin-opener";
+import { ProgressBar } from "@/components/base/progress/progress";
+import { Chip } from "@/components/base/badges/chip";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
@@ -31,6 +33,7 @@ export default function App() {
   const [segments, setSegments] = useState(8);
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [dir, setDir] = useState("");
+  const [category, setCategory] = useState("All");
   const downloadsRef = useRef<Download[]>([]);
   downloadsRef.current = downloads;
 
@@ -97,13 +100,41 @@ export default function App() {
     await invoke("start_download", { id: d.id, url: d.url, dest: `${dir}/${d.filename}`, segments });
   }
 
+  const categories: Record<string, string[]> = {
+    All: [],
+    Downloading: [],
+    Completed: [],
+    Video: ["mp4", "mkv", "avi", "mov", "webm"],
+    Music: ["mp3", "flac", "wav", "m4a", "ogg"],
+    Documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"],
+    Programs: ["exe", "msi", "dmg", "deb", "AppImage", "apk"],
+    Compressed: ["zip", "rar", "7z", "tar", "gz"],
+  };
+  const visible = downloads.filter((d) => {
+    if (category === "All") return true;
+    if (category === "Downloading") return d.status === "downloading" || d.status === "paused";
+    if (category === "Completed") return d.status === "completed";
+    const ext = d.filename.split(".").pop() ?? "";
+    return categories[category].includes(ext);
+  });
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex">
+      <aside className="w-52 shrink-0 border-r border-zinc-800 p-4 hidden md:block">
+        <h1 className="text-lg font-bold tracking-tight px-2">R-IDM</h1>
+        <p className="text-[11px] text-zinc-500 px-2 mb-5">Rust-powered downloads</p>
+        <nav className="space-y-1">
+          {Object.keys(categories).map((c) => (
+            <button key={c} onClick={() => setCategory(c)}
+              className={`w-full text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-800 text-white" : "text-zinc-400 hover:bg-zinc-900"}`}>
+              {c}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <div className="flex-1 min-w-0">
       <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">R-IDM</h1>
-          <p className="text-xs text-zinc-500">Rust-powered Internet Download Manager</p>
-        </div>
+        <h2 className="text-base font-semibold">{category}</h2>
         <label className="text-xs text-zinc-400 flex items-center gap-2">
           Segments
           <select value={segments} onChange={(e) => setSegments(Number(e.target.value))} className="appearance-none bg-zinc-900 border border-zinc-700 rounded-md pl-3 pr-8 py-1.5 text-zinc-100 outline-none focus:border-emerald-500 cursor-pointer bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23a1a1aa%22 stroke-width=%222%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E')] bg-no-repeat bg-[position:right_0.6rem_center]">
@@ -127,13 +158,13 @@ export default function App() {
       <p className="px-6 text-xs text-zinc-600">Saving to {dir}</p>
 
       <main className="px-6 py-4 space-y-3">
-        {downloads.length === 0 && (
+        {visible.length === 0 && (
           <div className="text-center py-20 text-zinc-600">
             <p className="text-4xl mb-3">↓</p>
             <p className="text-sm">No downloads yet. Paste a URL above to start.</p>
           </div>
         )}
-        {downloads.map((d) => {
+        {visible.map((d) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? Math.round((d.size - d.downloaded) / d.speed) : null;
           return (
@@ -143,17 +174,9 @@ export default function App() {
                   <p className="font-medium text-sm truncate">{d.filename}</p>
                   <p className="text-xs text-zinc-500 truncate">{d.url}</p>
                 </div>
-                <span className={`text-xs font-medium px-2 py-1 rounded-full shrink-0 ${
-                  d.status === "completed" ? "bg-emerald-500/15 text-emerald-400" :
-                  d.status === "failed" ? "bg-red-500/15 text-red-400" :
-                  d.status === "downloading" ? "bg-sky-500/15 text-sky-400" :
-                  "bg-zinc-800 text-zinc-400"}`}>
-                  {d.status}
-                </span>
+                <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
-              <div className="mt-3 h-2 bg-zinc-800 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${d.status === "completed" ? 100 : pct}%` }} />
-              </div>
+              <div className="mt-3"><ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} /></div>
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span>{fmt(d.downloaded)} / {fmt(d.size)} · {pct.toFixed(1)}%{d.supportsRange ? " · segmented" : ""}</span>
                 <span>
@@ -183,6 +206,7 @@ export default function App() {
           );
         })}
       </main>
+      </div>
     </div>
   );
 }
