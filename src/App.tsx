@@ -58,10 +58,32 @@ function fmtEta(seconds: number | null): string {
 }
 
 function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: number; status: string; speed: number }) {
-  const max = Math.max(...history, 1);
-  const pts = history.length > 1
-    ? history.map((v, i) => [(i / (history.length - 1)) * 100, 36 - (v / max) * 32] as const)
-    : [[0, 36], [100, 36]] as const;
+  const [, force] = useState(0);
+  const shown = useRef<number[]>([]);
+  const target = useRef<number[]>([]);
+  const maxRef = useRef(1);
+  useEffect(() => {
+    const padded = [...Array(Math.max(0, 30 - history.length)).fill(history[0] ?? 0), ...history].slice(-30);
+    target.current = padded;
+    if (!shown.current.length) shown.current = [...padded];
+    maxRef.current = Math.max(maxRef.current * 0.995, ...padded, 1);
+  }, [history]);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const t = target.current;
+      if (t.length) {
+        shown.current = shown.current.map((v, i) => v + ((t[i] ?? v) - v) * 0.08);
+        force((n) => n + 1);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const vals = shown.current.length ? shown.current : Array(30).fill(0);
+  const max = maxRef.current;
+  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * 100, 36 - (v / max) * 32] as const);
   let d = `M ${pts[0][0]} ${pts[0][1]}`;
   for (let i = 0; i < pts.length - 1; i++) {
     const [x1, y1] = pts[i];
@@ -76,8 +98,8 @@ function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: n
         {[10, 20, 30].map((y) => (
           <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="currentColor" strokeWidth="0.3" className="text-zinc-400/40 dark:text-zinc-500/40" vectorEffect="non-scaling-stroke" />
         ))}
-        <path d={`${d} L 100 40 L 0 40 Z`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" className="transition-all duration-500 ease-linear" />
-        <path d={d} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" className="transition-all duration-500 ease-linear" />
+        <path d={`${d} L 100 40 L 0 40 Z`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" />
+        <path d={d} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
       <span className="absolute left-3 top-2 text-sm font-bold text-zinc-900 dark:text-white">{status === "downloading" ? `${fmt(Math.round(speed))}/s` : status}</span>
       <span className="absolute right-3 top-2 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
