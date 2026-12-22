@@ -10,6 +10,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
   plugins: [react(), tailwindcss()],
+  build: { rollupOptions: { input: { main: "index.html", capture: "capture.html" } } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

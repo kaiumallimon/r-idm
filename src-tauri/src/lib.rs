@@ -139,6 +139,8 @@ fn replace_file(from: String, to: String) -> Result<(), String> {
 #[derive(Serialize, Clone)]
 struct CaptureEvent { url: String, filename: Option<String> }
 
+fn urlencoding(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
+
 fn start_bridge(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let listener = match std::net::TcpListener::bind("127.0.0.1:17322") {
@@ -164,8 +166,16 @@ fn start_bridge(app: tauri::AppHandle) {
                     struct In { url: String, filename: Option<String> }
                     if let Ok(input) = serde_json::from_str::<In>(body) {
                         if input.url.starts_with("http://") || input.url.starts_with("https://") {
-                            if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); }
-                            let _ = app.emit("capture-download", CaptureEvent { url: input.url, filename: input.filename });
+                            let label = format!("capture-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
+                            let mut q = format!("capture.html?url={}", urlencoding(&input.url));
+                            if let Some(f) = &input.filename { q.push_str(&format!("&filename={}", urlencoding(f))); }
+                            let _ = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(q.into()))
+                                .title("R-IDM")
+                                .inner_size(460.0, 300.0)
+                                .resizable(false)
+                                .always_on_top(true)
+                                .center()
+                                .build();
                             respond("200 OK", "{\"ok\":true}");
                             return;
                         }

@@ -190,7 +190,6 @@ export default function App() {
   const [renaming, setRenaming] = useState<Download | null>(null);
   const [renameText, setRenameText] = useState("");
   const [propsFor, setPropsFor] = useState<Download | null>(null);
-  const [capture, setCapture] = useState<{ url: string; filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const [deleteSource, setDeleteSource] = useState(false);
   const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
   const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
@@ -248,13 +247,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<{ url: string; filename: string | null }>("capture-download", async (event) => {
-      try {
-        const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url: event.payload.url });
-        setCapture({ url: event.payload.url, filename: event.payload.filename || probe.filename, size: probe.size, supportsRange: probe.supports_range });
-      } catch {
-        setCapture({ url: event.payload.url, filename: event.payload.filename || event.payload.url.split("/").pop() || "download", size: null, supportsRange: false });
-      }
+    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean }>("capture-confirmed", (event) => {
+      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, downloaded: 0, status: "ready", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
+      setDownloads((prev) => [d, ...prev]);
+      setTimeout(() => startRef.current(d), 50);
     });
     return () => { unlisten.then((f) => f()); };
   }, []);
@@ -286,6 +282,8 @@ export default function App() {
     setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
 
+  const startRef = useRef(start);
+  startRef.current = start;
   async function start(d: Download, force = false, tempOverwrite = false) {
     if (!force) {
       const clash = downloadsRef.current.find((x) => x.id !== d.id && x.filename === d.filename && (x.status === "downloading" || x.status === "queued" || x.status === "paused"));
@@ -545,28 +543,6 @@ export default function App() {
           );
         })}
       </main>
-      {capture && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setCapture(null)}>
-          <div className="w-[460px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-1">Download with R-IDM</h3>
-            <p className="text-sm font-medium break-all">{capture.filename}</p>
-            <dl className="space-y-2 text-sm mt-3">
-              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Size</dt><dd>{fmt(capture.size)}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Segments</dt><dd>{segments}</dd></div>
-              <div><dt className="text-zinc-500 mb-0.5">Save to</dt><dd className="break-all text-xs">{categoryDir(dir, capture.filename)}/</dd></div>
-            </dl>
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="secondary" onClick={() => setCapture(null)}>Cancel</Button>
-              <Button onClick={() => {
-                const d: Download = { id: crypto.randomUUID(), url: capture.url, filename: capture.filename, size: capture.size, supportsRange: capture.supportsRange, downloaded: 0, status: "ready", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
-                setDownloads((prev) => [d, ...prev]);
-                setCapture(null);
-                setTimeout(() => start(d), 50);
-              }}>Start download</Button>
-            </div>
-          </div>
-        </div>
-      )}
       {renaming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setRenaming(null)}>
           <div className="w-[420px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>

@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Capability for the main window",
   "windows": [
-    "main"
+    "main",
+    "capture-*"
   ],
   "permissions": [
     "core:default",
@@ -25,6 +26,7 @@
       ]
     },
     "dialog:default",
-    "notification:default"
+    "notification:default",
+    "core:window:allow-close"
   ]
 }
