@@ -473,12 +473,12 @@ export default function App() {
               </div>
               <div className="mt-3 flex gap-2">
                 {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
-                  <button onClick={() => start(d)} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg">
-                    {d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start download"}
+                  <button onClick={() => start(d)} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5">
+                    <RiPlayLine className="size-4" />{d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start download"}
                   </button>
                 )}
                 {d.status === "downloading" && (
-                  <button onClick={() => pause(d)} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Pause</button>
+                  <button onClick={() => pause(d)} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5"><RiPauseLine className="size-4" />Pause</button>
                 )}
                 {d.status === "completed" && (
                   <>
@@ -486,9 +486,9 @@ export default function App() {
                     <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
                   </>
                 )}
-                <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
+                <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 text-sm px-3 py-1.5 inline-flex items-center gap-1.5"><RiCloseLine className="size-4" />Remove</button>
                 <ModalTrigger>
-                  <button className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5">Delete file</button>
+                  <button className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5 inline-flex items-center gap-1.5"><RiDeleteBinLine className="size-4" />Delete file</button>
                   <AlertDialog
                     title="Delete this file?"
                     description={`${d.filename} will be permanently deleted from disk. This cannot be undone.`}
