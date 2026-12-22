@@ -339,7 +339,7 @@ export default function App() {
   return (
     <div className="h-screen overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex select-none">
       <aside className="w-52 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 flex flex-col h-full">
-        <div className="flex items-center gap-2.5 px-2 pb-4 mb-4 border-b border-zinc-200 dark:border-zinc-800"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-9 rounded-[10px] hidden dark:block" /><h1 className="text-lg font-bold tracking-tight leading-tight">R-IDM</h1></div>
+        <div className="flex items-center gap-2.5 -mx-4 px-6 pb-4 mb-4 border-b border-zinc-200 dark:border-zinc-800"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-9 rounded-[10px] hidden dark:block" /><h1 className="text-lg font-bold tracking-tight leading-tight">R-IDM</h1></div>
         <nav className="space-y-1">
           {Object.keys(categories).map((c) => {
             const Icon = {
