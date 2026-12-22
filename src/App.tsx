@@ -83,6 +83,12 @@ export default function App() {
   const [settingsPage, setSettingsPage] = useState("General");
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
   const [duplicate, setDuplicate] = useState<Download | null>(null);
+  const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
+  const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ridm-accent", accents[accent] ?? accents.Emerald);
+    localStorage.setItem("ridm-accent", accent);
+  }, [accent]);
   useEffect(() => {
     const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
@@ -339,9 +345,9 @@ export default function App() {
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && addDownload()}
           placeholder="Paste download URL..."
-          className="flex-1 bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-emerald-500 placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+          className="flex-1 bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
         />
-        <button onClick={addDownload} className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm px-5 rounded-lg">
+        <button onClick={addDownload} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-5 rounded-lg">
           Add
         </button>
       </div>
@@ -384,7 +390,7 @@ export default function App() {
                           <div className="flex gap-[2px]">
                             {d.segments.map(([done, len], i) => (
                               <div key={i} className="h-1.5 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
+                                <div className="h-full bg-[var(--ridm-accent)] rounded-full" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
                               </div>
                             ))}
                           </div>
@@ -397,7 +403,7 @@ export default function App() {
                       <td className="px-4 py-3"><Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip></td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
-                          <button onClick={() => start(d)} title={d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"} className="text-emerald-500 hover:text-emerald-400 mr-2 align-middle"><RiPlayLine className="size-4" /></button>
+                          <button onClick={() => start(d)} title={d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"} className="text-[var(--ridm-accent)] hover:opacity-80 mr-2 align-middle"><RiPlayLine className="size-4" /></button>
                         )}
                         {d.status === "downloading" && (
                           <button onClick={() => pause(d)} title="Pause" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiPauseLine className="size-4" /></button>
@@ -440,7 +446,7 @@ export default function App() {
                 <div className="mt-3 flex gap-[2px]">
                   {d.segments.map(([done, len], i) => (
                     <div key={i} className="h-2 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
-                      <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
+                      <div className="h-full bg-[var(--ridm-accent)] rounded-full transition-all" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
                     </div>
                   ))}
                 </div>
@@ -456,7 +462,7 @@ export default function App() {
               </div>
               <div className="mt-3 flex gap-2">
                 {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
-                  <button onClick={() => start(d)} className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg">
+                  <button onClick={() => start(d)} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg">
                     {d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start download"}
                   </button>
                 )}
