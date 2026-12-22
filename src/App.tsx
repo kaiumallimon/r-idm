@@ -309,7 +309,7 @@ export default function App() {
                           <SegmentedControlItem id="system"><RiComputerLine className="size-4 mr-1.5 inline" />System</SegmentedControlItem>
                         </SegmentedControl>
                       </div>
-                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mt-3">
                         <p className="text-sm font-medium">Accent color</p>
                         <p className="text-xs text-zinc-500 mt-0.5 mb-3">Primary color for buttons and progress bars.</p>
                         <div className="flex gap-2">
