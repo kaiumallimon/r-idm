@@ -26,7 +26,13 @@ function Capture() {
   const cookie = params.get("cookie") || undefined;
   const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
-  const scheduleWhen = schedTime ? new Date(`${schedDate || new Date().toLocaleDateString("en-CA")}T${schedTime}`).getTime() : 0;
+  const scheduleWhen = (() => {
+    if (!schedTime) return 0;
+    const today = new Date().toLocaleDateString("en-CA");
+    let when = new Date(`${schedDate || today}T${schedTime}`).getTime();
+    if (when <= Date.now() && (schedDate || today) === today) when += 86400000;
+    return when;
+  })();
   const [info, setInfo] = useState<{ filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const dir = localStorage.getItem("ridm-dir") ?? "~/Downloads";
 

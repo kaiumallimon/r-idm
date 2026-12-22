@@ -182,7 +182,13 @@ export default function App() {
   const [newOpen, setNewOpen] = useState(false);
   const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
-  const scheduleWhen = schedTime ? new Date(`${schedDate || new Date().toLocaleDateString("en-CA")}T${schedTime}`).getTime() : 0;
+  const scheduleWhen = (() => {
+    if (!schedTime) return 0;
+    const today = new Date().toLocaleDateString("en-CA");
+    let when = new Date(`${schedDate || today}T${schedTime}`).getTime();
+    if (when <= Date.now() && (schedDate || today) === today) when += 86400000;
+    return when;
+  })();
   const [query, setQuery] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>(() => {
