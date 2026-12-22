@@ -146,7 +146,7 @@ export default function App() {
               lastTick = now;
               lastBytes = downloaded;
             }
-            return { ...d, downloaded, segments: segs.length ? segs : d.segments, speed, lastTick, lastBytes };
+            return { ...d, downloaded, segments: segs.length ? segs : d.segments, speed, lastTick, lastBytes, speedHistory: [...(d.speedHistory ?? []), speed].slice(-30) };
           })
         );
       }
