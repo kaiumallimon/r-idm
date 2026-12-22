@@ -25,7 +25,6 @@ function Capture() {
   const givenName = params.get("filename") || null;
   const [info, setInfo] = useState<{ filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const dir = localStorage.getItem("ridm-dir") ?? "~/Downloads";
-  const segments = Number(localStorage.getItem("ridm-segments")) || 8;
 
   useEffect(() => {
     invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url })
@@ -46,7 +45,6 @@ function Capture() {
       <p className="text-sm font-medium break-all mt-2">{info ? info.filename : "Probing..."}</p>
       <dl className="space-y-2 text-sm mt-4 flex-1">
         <div className="flex justify-between"><dt className="text-zinc-500">Size</dt><dd>{info ? fmt(info.size) : "..."}</dd></div>
-        <div className="flex justify-between"><dt className="text-zinc-500">Segments</dt><dd>{segments}</dd></div>
         <div><dt className="text-zinc-500 mb-0.5">Save to</dt><dd className="break-all text-xs">{dir}</dd></div>
       </dl>
       <div className="flex justify-end gap-2">
