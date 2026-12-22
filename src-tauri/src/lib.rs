@@ -103,6 +103,28 @@ fn delete_download(dest: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Serialize)]
+struct FileCheck {
+    exists: bool,
+    resumable: bool,
+    size: u64,
+}
+
+#[tauri::command]
+fn check_file(dest: String) -> FileCheck {
+    let path = PathBuf::from(&dest);
+    let meta = std::fs::metadata(&path).ok();
+    let state = path.with_extension(format!(
+        "{}.ridm.json",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("part")
+    ));
+    FileCheck {
+        exists: meta.is_some(),
+        resumable: state.exists(),
+        size: meta.map(|m| m.len()).unwrap_or(0),
+    }
+}
+
 #[tauri::command]
 fn default_download_dir() -> String {
     let home = std::env::var("HOME")
@@ -122,6 +144,7 @@ pub fn run() {
             start_download,
             pause_download,
             delete_download,
+            check_file,
             default_download_dir
         ])
         .run(tauri::generate_context!())

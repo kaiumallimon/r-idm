@@ -81,6 +81,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
   const [settingsPage, setSettingsPage] = useState("General");
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
+  const [duplicate, setDuplicate] = useState<Download | null>(null);
   useEffect(() => {
     const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
@@ -149,7 +150,14 @@ export default function App() {
     setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
 
-  async function start(d: Download) {
+  async function start(d: Download, force = false) {
+    if (!force && d.status !== "paused") {
+      const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${dir}/${d.filename}` });
+      if (check.exists && !check.resumable) {
+        setDuplicate(d);
+        return;
+      }
+    }
     const active = downloadsRef.current.filter((x) => x.status === "downloading").length;
     if (active >= maxConcurrent) {
       setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "queued" } : x));
@@ -454,6 +462,31 @@ export default function App() {
           );
         })}
       </main>
+      {duplicate && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h3 className="text-base font-semibold mb-1">File already exists</h3>
+            <p className="text-sm text-zinc-500 break-all mb-5">{duplicate.filename} already exists in {dir}. What do you want to do?</p>
+            <div className="flex flex-col gap-2">
+              <Button onClick={() => { const d = duplicate; setDuplicate(null); start(d, true); }}>Overwrite</Button>
+              <Button variant="secondary" onClick={() => {
+                const d = duplicate;
+                const dot = d.filename.lastIndexOf(".");
+                const base = dot > 0 ? d.filename.slice(0, dot) : d.filename;
+                const ext = dot > 0 ? d.filename.slice(dot) : "";
+                let n = 1;
+                const taken = new Set(downloadsRef.current.map((x) => x.filename));
+                while (taken.has(`${base} (${n})${ext}`)) n++;
+                const renamed = { ...d, filename: `${base} (${n})${ext}` };
+                setDownloads((prev) => prev.map((x) => x.id === d.id ? renamed : x));
+                setDuplicate(null);
+                setTimeout(() => start(renamed, true), 0);
+              }}>Keep both, rename to {duplicate.filename.replace(/(\.[^.]+)?$/, " (1)$1")}</Button>
+              <Button variant="secondary" onClick={() => setDuplicate(null)}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     </div>
   );
