@@ -58,7 +58,23 @@ function fmtEta(seconds: number | null): string {
 export default function App() {
   const [url, setUrl] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
-  const [downloads, setDownloads] = useState<Download[]>([]);
+  const [downloads, setDownloads] = useState<Download[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("ridm-downloads") ?? "[]") as Download[];
+      return saved.map((d) => ({
+        ...d,
+        status: d.status === "downloading" || d.status === "probing" ? "paused" : d.status,
+        speed: 0,
+        lastTick: Date.now(),
+        lastBytes: d.downloaded,
+      }));
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem("ridm-downloads", JSON.stringify(downloads));
+  }, [downloads]);
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
   const [view, setView] = useState<Set<string>>(new Set(["list"]));
