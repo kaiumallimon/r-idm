@@ -6,12 +6,12 @@ import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
-import { AlertDialog, Modal, ModalBody, ModalFooter, ModalHeader, ModalTrigger } from "@/components/base/modal/modal";
+import { AlertDialog, Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiPaletteLine, RiFolderLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
@@ -63,6 +63,7 @@ export default function App() {
   const [category, setCategory] = useState("All");
   const [view, setView] = useState<Set<string>>(new Set(["list"]));
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
+  const [settingsPage, setSettingsPage] = useState("General");
   useEffect(() => {
     const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
@@ -178,43 +179,76 @@ export default function App() {
         <div className="mt-auto pt-4 border-t border-zinc-200 dark:border-zinc-800">
           <ModalTrigger>
             <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
-            <Modal size="sm">
+            <Modal size="xl">
               {({ close }) => (
-                <>
-                  <ModalHeader title="Settings" description="Download folder and defaults." />
-                  <ModalBody>
-                    <div className="space-y-5">
-                      <div>
-                        <p className="text-sm font-medium mb-1">Download folder</p>
-                        <p className="text-xs text-zinc-500 break-all mb-2">{dir}</p>
-                        <Button variant="secondary" onClick={async () => {
-                          const picked = await openDialog({ directory: true, defaultPath: dir });
-                          if (typeof picked === "string") { setDir(picked); localStorage.setItem("ridm-dir", picked); }
-                        }}>Choose folder</Button>
+                <div className="flex -m-6 max-h-[70vh]">
+                  <aside className="w-56 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 overflow-y-auto">
+                    <p className="text-sm font-medium px-2 mb-3">Settings</p>
+                    <nav className="space-y-1">
+                      {[
+                        { name: "General", Icon: RiSettings3Line },
+                        { name: "Appearance", Icon: RiPaletteLine },
+                        { name: "Downloads", Icon: RiFolderLine },
+                      ].map(({ name, Icon }) => (
+                        <button key={name} onClick={() => setSettingsPage(name)}
+                          className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${settingsPage === name ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"}`}>
+                          <Icon className="size-4 shrink-0" />
+                          {name}
+                        </button>
+                      ))}
+                    </nav>
+                  </aside>
+                  <section className="flex-1 min-w-0 p-6 overflow-y-auto">
+                    <div className="flex items-center justify-between mb-5">
+                      <h3 className="text-lg font-semibold">{settingsPage}</h3>
+                      <button onClick={close} aria-label="Close settings" className="size-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center">×</button>
+                    </div>
+                    {settingsPage === "General" && (
+                      <div className="space-y-3">
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium">Default segments</p>
+                            <p className="text-xs text-zinc-500 mt-0.5">Parallel connections per download. More helps when a server throttles each connection.</p>
+                          </div>
+                          <Select size="sm" aria-label="Default segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[90px] shrink-0">
+                            {[1, 2, 4, 8, 16, 32].map((n) => (
+                              <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
+                            ))}
+                          </Select>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+                          <p className="text-sm font-medium">About R-IDM</p>
+                          <p className="text-xs text-zinc-500 mt-0.5">Rust-powered Internet Download Manager. Segmented, resumable downloads for Windows and Linux.</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-medium mb-2">Theme</p>
+                    )}
+                    {settingsPage === "Appearance" && (
+                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-medium">Theme</p>
+                          <p className="text-xs text-zinc-500 mt-0.5">Light, dark, or follow your system.</p>
+                        </div>
                         <SegmentedControl selectedKeys={new Set([theme])} onSelectionChange={(keys) => keys.size > 0 && setTheme([...keys][0] as string)} aria-label="Theme">
                           <SegmentedControlItem id="light">Light</SegmentedControlItem>
                           <SegmentedControlItem id="dark">Dark</SegmentedControlItem>
                           <SegmentedControlItem id="system">System</SegmentedControlItem>
                         </SegmentedControl>
                       </div>
-                      <div>
-                        <p className="text-sm font-medium mb-2">Default segments</p>
-                        <Select size="sm" aria-label="Default segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[90px]">
-                          {[1, 2, 4, 8, 16, 32].map((n) => (
-                            <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
-                          ))}
-                        </Select>
-                        <p className="text-xs text-zinc-500 mt-2">More segments help when a server throttles each connection. 8 is a good default.</p>
+                    )}
+                    {settingsPage === "Downloads" && (
+                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">Download folder</p>
+                          <p className="text-xs text-zinc-500 mt-0.5 break-all">{dir}</p>
+                        </div>
+                        <Button variant="secondary" onClick={async () => {
+                          const picked = await openDialog({ directory: true, defaultPath: dir });
+                          if (typeof picked === "string") { setDir(picked); localStorage.setItem("ridm-dir", picked); }
+                        }}>Choose folder</Button>
                       </div>
-                    </div>
-                  </ModalBody>
-                  <ModalFooter>
-                    <Button onClick={close}>Done</Button>
-                  </ModalFooter>
-                </>
+                    )}
+                  </section>
+                </div>
               )}
             </Modal>
           </ModalTrigger>
