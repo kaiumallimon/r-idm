@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { openPath } from "@tauri-apps/plugin-opener";
 
-type Status = "probing" | "ready" | "downloading" | "completed" | "failed";
+type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
   id: string;
   url: string;
@@ -44,6 +45,7 @@ export default function App() {
             if (d.id !== id) return d;
             if (status === "completed") return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0 };
             if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
+            if (status === "paused") return { ...d, status: "paused", speed: 0 };
             const now = Date.now();
             const dt = (now - d.lastTick) / 1000;
             let speed = d.speed;
@@ -78,6 +80,16 @@ export default function App() {
     } catch (e) {
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: trimmed, status: "failed", error: String(e) } : d));
     }
+  }
+
+  async function pause(d: Download) {
+    await invoke("pause_download", { id: d.id });
+  }
+
+  async function remove(d: Download, deleteFile: boolean) {
+    if (d.status === "downloading") await invoke("pause_download", { id: d.id });
+    if (deleteFile) await invoke("delete_download", { dest: `${dir}/${d.filename}` });
+    setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
 
   async function start(d: Download) {
@@ -149,11 +161,24 @@ export default function App() {
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
                 </span>
               </div>
-              {d.status === "ready" && (
-                <button onClick={() => start(d)} className="mt-3 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg">
-                  Start download
-                </button>
-              )}
+              <div className="mt-3 flex gap-2">
+                {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
+                  <button onClick={() => start(d)} className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg">
+                    {d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start download"}
+                  </button>
+                )}
+                {d.status === "downloading" && (
+                  <button onClick={() => pause(d)} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Pause</button>
+                )}
+                {d.status === "completed" && (
+                  <>
+                    <button onClick={() => openPath(`${dir}/${d.filename}`)} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open file</button>
+                    <button onClick={() => openPath(dir)} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
+                  </>
+                )}
+                <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
+                <button onClick={() => remove(d, true)} className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5">Delete file</button>
+              </div>
             </div>
           );
         })}

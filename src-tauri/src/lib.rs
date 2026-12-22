@@ -1,6 +1,12 @@
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::Emitter;
+
+#[derive(Default)]
+struct Controls(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
 #[derive(Serialize, Clone)]
 struct ProbeResult {
@@ -35,6 +41,7 @@ async fn probe_url(url: String) -> Result<ProbeResult, String> {
 #[tauri::command]
 async fn start_download(
     app: tauri::AppHandle,
+    controls: tauri::State<'_, Controls>,
     id: String,
     url: String,
     dest: String,
@@ -44,10 +51,12 @@ async fn start_download(
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    let flag = Arc::new(AtomicBool::new(false));
+    controls.0.lock().unwrap().insert(id.clone(), flag.clone());
     tokio::spawn(async move {
         let app2 = app.clone();
         let id2 = id.clone();
-        let result = ridm_engine::download_resumable(&url, &dest, segments, move |p| {
+        let result = ridm_engine::download_resumable_control(&url, &dest, segments, flag, move |p| {
             let _ = app2.emit(
                 "download-progress",
                 ProgressEvent {
@@ -62,6 +71,7 @@ async fn start_download(
         .await;
         let (status, error) = match result {
             Ok(_) => ("completed".to_string(), None),
+            Err(e) if e.to_string() == "paused" => ("paused".to_string(), None),
             Err(e) => ("failed".to_string(), Some(e.to_string())),
         };
         let _ = app.emit(
@@ -69,6 +79,25 @@ async fn start_download(
             ProgressEvent { id, downloaded: 0, total: None, status, error },
         );
     });
+    Ok(())
+}
+
+#[tauri::command]
+fn pause_download(controls: tauri::State<'_, Controls>, id: String) {
+    if let Some(flag) = controls.0.lock().unwrap().get(&id) {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+#[tauri::command]
+fn delete_download(dest: String) -> Result<(), String> {
+    let path = PathBuf::from(&dest);
+    let _ = std::fs::remove_file(&path);
+    let state = path.with_extension(format!(
+        "{}.ridm.json",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("part")
+    ));
+    let _ = std::fs::remove_file(state);
     Ok(())
 }
 
@@ -84,7 +113,14 @@ fn default_download_dir() -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![probe_url, start_download, default_download_dir])
+        .manage(Controls::default())
+        .invoke_handler(tauri::generate_handler![
+            probe_url,
+            start_download,
+            pause_download,
+            delete_download,
+            default_download_dir
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

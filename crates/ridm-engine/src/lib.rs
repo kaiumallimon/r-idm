@@ -236,10 +236,11 @@ struct ResumeState {
     done: Vec<u64>, // bytes completed per segment
 }
 
-pub async fn download_resumable<F>(
+pub async fn download_resumable_control<F>(
     url: &str,
     dest: &Path,
     segments: u32,
+    pause_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
     on_progress: F,
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
 where
@@ -292,6 +293,7 @@ where
         let client = client.clone();
         let done = done.clone();
         let on_progress = on_progress.clone();
+        let pause_flag = pause_flag.clone();
         handles.push(tokio::spawn(async move {
             let start = seg_start + already;
             let resp = client
@@ -310,6 +312,17 @@ where
             let mut stream = resp.bytes_stream();
             let mut since_save = 0u64;
             while let Some(chunk) = stream.next().await {
+                if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                    file.flush().await?;
+                    let snapshot = ResumeState {
+                        url: url.clone(),
+                        total,
+                        segments,
+                        done: done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).collect(),
+                    };
+                    let _ = std::fs::write(&state_path, serde_json::to_string(&snapshot).unwrap_or_default());
+                    return Err::<(), Box<dyn std::error::Error + Send + Sync>>("paused".into());
+                }
                 let chunk = chunk?;
                 file.write_all(&chunk).await?;
                 done[i as usize].fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed);
@@ -337,4 +350,23 @@ where
     }
     let _ = std::fs::remove_file(&state_path);
     Ok(total)
+}
+
+pub async fn download_resumable<F>(
+    url: &str,
+    dest: &Path,
+    segments: u32,
+    on_progress: F,
+) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
+where
+    F: Fn(Progress) + Send + Sync + 'static,
+{
+    download_resumable_control(
+        url,
+        dest,
+        segments,
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        on_progress,
+    )
+    .await
 }
