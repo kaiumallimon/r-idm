@@ -180,9 +180,9 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
 export default function App() {
   const [url, setUrl] = useState("");
   const [newOpen, setNewOpen] = useState(false);
-  const [schedDate, setSchedDate] = useState("");
+  const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
-  const scheduleWhen = schedDate && schedTime ? new Date(`${schedDate}T${schedTime}`).getTime() : 0;
+  const scheduleWhen = schedTime ? new Date(`${schedDate || new Date().toLocaleDateString("en-CA")}T${schedTime}`).getTime() : 0;
   const [query, setQuery] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>(() => {
@@ -314,7 +314,7 @@ export default function App() {
       ...prev,
     ]);
     setUrl("");
-    setSchedDate(""); setSchedTime("");
+    setSchedTime("");
     try {
       const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url: trimmed });
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, status: scheduled ? "scheduled" : "ready" } : d));

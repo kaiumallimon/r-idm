@@ -24,9 +24,9 @@ function Capture() {
   const url = params.get("url") ?? "";
   const givenName = params.get("filename") || null;
   const cookie = params.get("cookie") || undefined;
-  const [schedDate, setSchedDate] = useState("");
+  const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
-  const scheduleWhen = schedDate && schedTime ? new Date(`${schedDate}T${schedTime}`).getTime() : 0;
+  const scheduleWhen = schedTime ? new Date(`${schedDate || new Date().toLocaleDateString("en-CA")}T${schedTime}`).getTime() : 0;
   const [info, setInfo] = useState<{ filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const dir = localStorage.getItem("ridm-dir") ?? "~/Downloads";
 
