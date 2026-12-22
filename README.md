@@ -506,8 +506,10 @@ Releases are automated with GitHub Actions:
    version for the next release (kept in sync in `package.json`,
    `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`,
    `crates/ridm-engine/Cargo.toml` and `extension/manifest.json`), and every
-   change adds its changelog entry in the same commit. Before tagging, the
-   changelog's **Unreleased** section is renamed to the version and date.
+   change adds its changelog entry in the same commit, under an
+   **Unreleased** heading added with the first such entry (no empty
+   placeholder is kept). Before tagging, that section is renamed to the
+   version and date.
 2. Pushing a `v*` tag (for example `v0.2.0`) starts the release workflow. It
    first verifies the tag matches the app version, and fails if it does not.
 3. Linux and Windows builds run in parallel: AppImage, deb and rpm on Linux,

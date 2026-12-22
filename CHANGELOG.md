@@ -3,8 +3,6 @@
 All notable changes to R-IDM are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
-
 ## [0.1.0] - 2026-12-23
 
 First public release.

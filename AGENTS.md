@@ -56,9 +56,10 @@ When unsure about a token, a component's API, or working example code, ask the B
   `src-tauri/Cargo.toml`, `crates/ridm-engine/Cargo.toml` and
   `extension/manifest.json`. Let npm and cargo builds update the lockfiles,
   and commit those too.
-- Changelog entries collect under **Unreleased**. When tagging a release,
-  rename that section to the version and date first, so the release workflow
-  extracts the full notes for that version.
+- Changelog entries collect under an **Unreleased** heading, added with the
+  first post-release entry. Do not keep an empty Unreleased placeholder.
+  When tagging a release, rename that section to the version and date first,
+  so the release workflow extracts the full notes for that version.
 - Tagging and publishing a release happens only when Limon explicitly says
   to release. A version bump alone does not publish anything.
 - Before the first published release, changes fold into that first version
