@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [
 
 ## [Unreleased]
 
+### Changed
+- Download list sorts active downloads first (downloading, queued, scheduled, paused, failed), with completed downloads below them, newest completed first
+
 ## [0.1.0] - 2026-12-23
 
 First public release.

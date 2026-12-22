@@ -89,6 +89,9 @@ and hand them to R-IDM, including downloads that need you to be logged in.
   The sidebar filters by category and status, with counts.
 - **Live speed graph** - each active download shows a smooth speed curve with
   a per-segment strip underneath, so you can see every worker filling in.
+- **Active-first sorting** - downloading, queued, scheduled and paused
+  downloads stay at the top of the list; completed downloads settle below
+  them, newest first.
 - **Search** - filter the list by filename or URL (`Ctrl+F`).
 - **Keyboard shortcuts** - `Ctrl+N` for a new download, `Ctrl+F` to search.
 - **Themes** - light, dark or system theme, with a choice of accent colors.

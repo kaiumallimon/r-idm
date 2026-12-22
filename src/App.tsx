@@ -402,8 +402,15 @@ export default function App() {
     }
     return categories[c].includes(ext);
   };
-  const visible = downloads.filter((d) =>
-    (!query || `${d.filename} ${d.url}`.toLowerCase().includes(query.toLowerCase())) && inCategory(d, category));
+  const statusOrder: Record<Status, number> = {
+    downloading: 0, probing: 1, ready: 2, queued: 3,
+    scheduled: 4, paused: 5, failed: 6, completed: 7,
+  };
+  const visible = downloads
+    .filter((d) => (!query || `${d.filename} ${d.url}`.toLowerCase().includes(query.toLowerCase())) && inCategory(d, category))
+    .sort((a, b) => statusOrder[a.status] - statusOrder[b.status]
+      || (a.status === "scheduled" ? (a.scheduledAt ?? 0) - (b.scheduledAt ?? 0) : 0)
+      || (a.status === "completed" ? (b.completedAt ?? 0) - (a.completedAt ?? 0) : 0));
   const totalSpeed = downloads.filter((d) => d.status === "downloading").reduce((sum, d) => sum + d.speed, 0);
 
   return (
