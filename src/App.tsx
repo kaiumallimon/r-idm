@@ -474,7 +474,7 @@ export default function App() {
           Add
         </button>
       </div>
-      <p className="px-6 text-xs text-zinc-600">Saving to {dir}</p>
+      <p className="px-6 pb-3 text-xs text-zinc-600">Saving to {dir}</p>
 
       <main className="px-6 py-4 space-y-3 flex-1 overflow-y-auto">
         {visible.length === 0 && (
