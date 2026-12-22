@@ -210,7 +210,11 @@ pub fn run() {
             let show = MenuItem::with_id(app, "show", "Show R-IDM", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
-            let icon = app.default_window_icon().cloned().expect("app icon");
+            let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png"))
+                .expect("app icon");
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_icon(icon.clone());
+            }
             TrayIconBuilder::with_id("main")
                 .icon(icon)
                 .tooltip("R-IDM")
