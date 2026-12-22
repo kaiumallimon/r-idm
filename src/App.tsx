@@ -447,7 +447,7 @@ export default function App() {
                   return (
                     <tr key={d.id} className="border-b border-zinc-200 dark:border-zinc-800/60 last:border-0">
                       <td className="px-4 py-3 text-zinc-400">{i + 1}</td>
-                      <td className="px-4 py-3 truncate" title={d.filename}>{d.filename}</td>
+                      <td className="px-4 py-3 truncate font-bold" title={d.filename}>{d.filename}</td>
                       <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
                       <td className="px-4 py-3">
                         {d.segments.length > 1 ? (
@@ -491,12 +491,12 @@ export default function App() {
             <div key={d.id} className="bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="font-medium text-sm truncate">{d.filename}</p>
+                  <p className="font-bold text-sm truncate">{d.filename}</p>
                   <p className="text-xs text-zinc-500 truncate">{d.url}</p>
                 </div>
                 <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
-              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />
+              {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}{d.segments.length > 1 ? ` · ${d.segments.length} connections` : ""}</span>
                 <span>
