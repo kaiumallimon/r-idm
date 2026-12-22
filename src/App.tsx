@@ -467,8 +467,8 @@ export default function App() {
           </ModalTrigger>
         </div>
       </aside>
-      <div className="flex-1 min-w-0 flex flex-col h-full">
-      <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
+      <div className="flex-1 min-w-0 flex flex-col h-full relative">
+      <header className="absolute inset-x-0 top-0 z-10 px-6 pt-4 pb-10 flex items-center justify-between gap-4 bg-gradient-to-b from-white via-white/90 to-transparent dark:from-zinc-950 dark:via-zinc-950/90 pointer-events-none [&>*]:pointer-events-auto">
         <h2 className="text-base font-semibold">{category}</h2>
         <div className="flex items-center gap-3">
           <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
@@ -523,7 +523,7 @@ export default function App() {
       </header>
 
 
-      <main className="px-6 py-4 space-y-3 flex-1 overflow-y-auto">
+      <main className="px-6 pt-24 pb-4 space-y-3 flex-1 overflow-y-auto">
         {visible.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 hidden dark:block" />
