@@ -57,7 +57,7 @@ function fmtEta(seconds: number | null): string {
   return parts.slice(0, 2).join(" ");
 }
 
-function SpeedGraph({ history, pct, status }: { history: number[]; pct: number; status: string }) {
+function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: number; status: string; speed: number }) {
   const max = Math.max(...history, 1);
   const pts = history.length > 1
     ? history.map((v, i) => [(i / (history.length - 1)) * 100, 36 - (v / max) * 32] as const)
@@ -70,13 +70,14 @@ function SpeedGraph({ history, pct, status }: { history: number[]; pct: number; 
     d += ` C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
   }
   return (
-    <div className="relative mt-3 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 overflow-hidden">
+    <div className="relative mt-3 h-16 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 overflow-hidden">
       <div className="absolute inset-y-0 left-0 bg-[var(--ridm-accent)] opacity-20 transition-[width] duration-500 ease-linear" style={{ width: `${pct}%` }} />
       <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 40" preserveAspectRatio="none">
         <path d={`${d} L 100 40 L 0 40 Z`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" className="transition-all duration-500 ease-linear" />
         <path d={d} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" className="transition-all duration-500 ease-linear" />
       </svg>
-      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
+      <span className="absolute left-3 top-2 text-sm font-bold text-zinc-900 dark:text-white">{status === "downloading" ? `${fmt(Math.round(speed))}/s` : status}</span>
+      <span className="absolute right-3 top-2 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
     </div>
   );
 }
@@ -470,7 +471,7 @@ export default function App() {
                 </div>
                 <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
-              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} />
+              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}{d.segments.length > 1 ? ` · ${d.segments.length} connections` : ""}</span>
                 <span>
