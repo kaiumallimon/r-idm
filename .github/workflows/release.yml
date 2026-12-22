@@ -59,3 +59,10 @@ jobs:
           releaseBody: ${{ steps.changelog.outputs.body }}
           releaseDraft: true
           prerelease: false
+      - name: Attach Chrome extension zip
+        if: matrix.platform == 'ubuntu-22.04'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          zip -r extension.zip extension -x "extension/README.md"
+          gh release upload "${{ github.ref_name }}" extension.zip --clobber
