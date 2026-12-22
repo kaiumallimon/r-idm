@@ -152,3 +152,74 @@ where
     file.flush().await?;
     Ok(downloaded)
 }
+
+/// Phase 1.3: segmented parallel download.
+/// Probes first; falls back to single connection when the server
+/// has no Range support or the size is unknown/small.
+pub async fn download_segmented<F>(
+    url: &str,
+    dest: &Path,
+    segments: u32,
+    on_progress: F,
+) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
+where
+    F: Fn(Progress) + Send + Sync + 'static,
+{
+    let info = probe(url).await?;
+    let total = match info.size {
+        Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
+        _ => return download_single(url, dest, on_progress).await,
+    };
+    let segments = segments.min(32) as u64;
+    let part = total / segments;
+    // Preallocate the file so each task can write at its offset.
+    {
+        let file = std::fs::File::create(dest)?;
+        file.set_len(total)?;
+    }
+    let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let on_progress = std::sync::Arc::new(on_progress);
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()?;
+    let mut handles = Vec::new();
+    for i in 0..segments {
+        let start = i * part;
+        let end = if i == segments - 1 { total - 1 } else { (i + 1) * part - 1 };
+        let url = url.to_string();
+        let dest = dest.to_path_buf();
+        let client = client.clone();
+        let downloaded = downloaded.clone();
+        let on_progress = on_progress.clone();
+        handles.push(tokio::spawn(async move {
+            let resp = client
+                .get(&url)
+                .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
+                .send()
+                .await?
+                .error_for_status()?;
+            if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+                return Err::<(), Box<dyn std::error::Error + Send + Sync>>(
+                    "server ignored Range request".into(),
+                );
+            }
+            let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
+            tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
+            let mut stream = resp.bytes_stream();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk?;
+                file.write_all(&chunk).await?;
+                let done = downloaded
+                    .fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed)
+                    + chunk.len() as u64;
+                on_progress(Progress { downloaded: done, total: Some(total) });
+            }
+            file.flush().await?;
+            Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+        }));
+    }
+    for handle in handles {
+        handle.await??;
+    }
+    Ok(total)
+}
