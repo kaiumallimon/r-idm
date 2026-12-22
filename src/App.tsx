@@ -515,7 +515,10 @@ export default function App() {
                   <p className="font-bold text-sm truncate">{d.filename}</p>
                   <p className="text-xs text-zinc-500 truncate">{d.url}</p>
                 </div>
-                <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
+                  <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
+                </div>
               </div>
               {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
@@ -534,7 +537,7 @@ export default function App() {
                 {d.status === "downloading" && (
                   <button onClick={() => pause(d)} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5"><RiPauseLine className="size-4" />Pause</button>
                 )}
-                <div className="ml-auto"><RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} /></div>
+
               </div>
             </div>
           );
