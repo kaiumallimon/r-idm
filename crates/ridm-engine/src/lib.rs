@@ -6,6 +6,8 @@ use tokio::io::AsyncWriteExt;
 pub struct Progress {
     pub downloaded: u64,
     pub total: Option<u64>,
+    /// Per-segment (done, length) when segmented; empty for single connection.
+    pub segments: Vec<(u64, u64)>,
 }
 
 pub struct Probe {
@@ -147,7 +149,7 @@ where
         let chunk = chunk?;
         file.write_all(&chunk).await?;
         downloaded += chunk.len() as u64;
-        on_progress(Progress { downloaded, total });
+        on_progress(Progress { downloaded, total, segments: Vec::new() });
     }
     file.flush().await?;
     Ok(downloaded)
@@ -212,7 +214,7 @@ where
                 let done = downloaded
                     .fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed)
                     + chunk.len() as u64;
-                on_progress(Progress { downloaded: done, total: Some(total) });
+                on_progress(Progress { downloaded: done, total: Some(total), segments: Vec::new() });
             }
             file.flush().await?;
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
@@ -339,7 +341,14 @@ where
                     let _ = std::fs::write(&state_path, serde_json::to_string(&snapshot).unwrap_or_default());
                 }
                 let all: u64 = done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).sum();
-                on_progress(Progress { downloaded: all, total: Some(total) });
+                let snapshot: Vec<(u64, u64)> = (0..segments)
+                    .map(|j| {
+                        let s = j * part;
+                        let e = if j == segments - 1 { total - 1 } else { s + part - 1 };
+                        (done[j as usize].load(std::sync::atomic::Ordering::Relaxed), e - s + 1)
+                    })
+                    .collect();
+                on_progress(Progress { downloaded: all, total: Some(total), segments: snapshot });
             }
             file.flush().await?;
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())

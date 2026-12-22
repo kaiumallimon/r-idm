@@ -22,6 +22,7 @@ struct ProgressEvent {
     id: String,
     downloaded: u64,
     total: Option<u64>,
+    segments: Vec<(u64, u64)>,
     status: String,
     error: Option<String>,
 }
@@ -63,6 +64,7 @@ async fn start_download(
                     id: id2.clone(),
                     downloaded: p.downloaded,
                     total: p.total,
+                    segments: p.segments,
                     status: "downloading".into(),
                     error: None,
                 },
@@ -76,7 +78,7 @@ async fn start_download(
         };
         let _ = app.emit(
             "download-progress",
-            ProgressEvent { id, downloaded: 0, total: None, status, error },
+            ProgressEvent { id, downloaded: 0, total: None, segments: Vec::new(), status, error },
         );
     });
     Ok(())

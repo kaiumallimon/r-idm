@@ -19,6 +19,7 @@ interface Download {
   status: Status;
   error?: string;
   speed: number;
+  segments: [number, number][];
   lastTick: number;
   lastBytes: number;
 }
@@ -60,10 +61,10 @@ export default function App() {
 
   useEffect(() => {
     invoke<string>("default_download_dir").then(setDir);
-    const unlisten = listen<{ id: string; downloaded: number; total: number | null; status: string; error: string | null }>(
+    const unlisten = listen<{ id: string; downloaded: number; total: number | null; segments: [number, number][]; status: string; error: string | null }>(
       "download-progress",
       (event) => {
-        const { id, downloaded, status, error } = event.payload;
+        const { id, downloaded, segments: segs, status, error } = event.payload;
         setDownloads((prev) =>
           prev.map((d) => {
             if (d.id !== id) return d;
@@ -81,7 +82,7 @@ export default function App() {
               lastTick = now;
               lastBytes = downloaded;
             }
-            return { ...d, downloaded, speed, lastTick, lastBytes };
+            return { ...d, downloaded, segments: segs.length ? segs : d.segments, speed, lastTick, lastBytes };
           })
         );
       }
@@ -94,7 +95,7 @@ export default function App() {
     if (!trimmed) return;
     const id = crypto.randomUUID();
     setDownloads((prev) => [
-      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, lastTick: Date.now(), lastBytes: 0 },
+      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 },
       ...prev,
     ]);
     setUrl("");
@@ -214,7 +215,17 @@ export default function App() {
                       <td className="px-4 py-3 max-w-[260px] truncate" title={d.filename}>{d.filename}</td>
                       <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
                       <td className="px-4 py-3">
-                        <ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} />
+                        {d.segments.length > 1 ? (
+                          <div className="flex gap-[2px]">
+                            {d.segments.map(([done, len], i) => (
+                              <div key={i} className="h-1.5 flex-1 bg-zinc-800 rounded-full overflow-hidden">
+                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} />
+                        )}
                         <span className="text-xs text-zinc-500">{pct.toFixed(1)}%</span>
                       </td>
                       <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s${d.speed > 0 && d.size ? ` · ${fmtEta((d.size - d.downloaded) / d.speed)}` : ""}` : "-"}</td>
@@ -260,7 +271,17 @@ export default function App() {
                 </div>
                 <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
-              <div className="mt-3"><ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} /></div>
+              {d.segments.length > 1 ? (
+                <div className="mt-3 flex gap-[2px]">
+                  {d.segments.map(([done, len], i) => (
+                    <div key={i} className="h-2 flex-1 bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
+                      <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3"><ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} /></div>
+              )}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span>{fmt(d.downloaded)} / {fmt(d.size)} · {pct.toFixed(1)}%{d.supportsRange ? " · segmented" : ""}</span>
                 <span>
