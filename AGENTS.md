@@ -43,3 +43,23 @@ This project uses BoardUI (React + Tailwind CSS v4, source-owned components unde
 
 When unsure about a token, a component's API, or working example code, ask the BoardUI MCP server: `get_theme`, `get_component`, `get_usage_examples`.
 <!-- boardui:rules:end -->
+
+# Version and changelog rule
+
+- After a version is published, the first change that follows bumps the
+  version for the next release, and every change that ships in the app or
+  extension adds its `CHANGELOG.md` entry in the same commit. Never leave
+  the version or changelog for later.
+- Bump patch for fixes, polish and small changes, minor for a notable new
+  feature, and major for breaking changes once past 1.0.
+- Keep the version in sync in `package.json`, `src-tauri/tauri.conf.json`,
+  `src-tauri/Cargo.toml`, `crates/ridm-engine/Cargo.toml` and
+  `extension/manifest.json`. Let npm and cargo builds update the lockfiles,
+  and commit those too.
+- Changelog entries collect under **Unreleased**. When tagging a release,
+  rename that section to the version and date first, so the release workflow
+  extracts the full notes for that version.
+- Tagging and publishing a release happens only when Limon explicitly says
+  to release. A version bump alone does not publish anything.
+- Before the first published release, changes fold into that first version
+  instead of bumping past it.

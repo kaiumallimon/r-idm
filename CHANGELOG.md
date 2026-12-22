@@ -5,9 +5,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [
 
 ## [Unreleased]
 
-### Changed
-- Download list sorts active downloads first (downloading, queued, scheduled, paused, failed), with completed downloads below them, newest completed first
-
 ## [0.1.0] - 2026-12-23
 
 First public release.
@@ -24,3 +21,4 @@ First public release.
 - System tray, completion notifications, search, keyboard shortcuts
 - Duplicate handling with safe overwrite
 - Linux (AppImage, deb, rpm) and Windows builds
+- Active-first download list sorting: downloading, queued, scheduled, paused and failed above completed, newest completed first

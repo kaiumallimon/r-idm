@@ -502,10 +502,12 @@ tracked in [CHANGELOG.md](CHANGELOG.md) in
 
 Releases are automated with GitHub Actions:
 
-1. The maintainer bumps the version (kept in sync in `package.json`,
+1. After a version is published, the first change that follows bumps the
+   version for the next release (kept in sync in `package.json`,
    `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`,
-   `crates/ridm-engine/Cargo.toml` and `extension/manifest.json`), moves the
-   changelog's **Unreleased** notes into a new version section, and commits.
+   `crates/ridm-engine/Cargo.toml` and `extension/manifest.json`), and every
+   change adds its changelog entry in the same commit. Before tagging, the
+   changelog's **Unreleased** section is renamed to the version and date.
 2. Pushing a `v*` tag (for example `v0.2.0`) starts the release workflow. It
    first verifies the tag matches the app version, and fails if it does not.
 3. Linux and Windows builds run in parallel: AppImage, deb and rpm on Linux,
