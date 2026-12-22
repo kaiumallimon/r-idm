@@ -13,10 +13,10 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine,
 } from "@remixicon/react";
 
-type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
+type Status = "probing" | "ready" | "queued" | "scheduled" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
   id: string;
   url: string;
@@ -27,6 +27,7 @@ interface Download {
   status: Status;
   error?: string;
   speed: number;
+  scheduledAt?: number;
   segments: [number, number][];
   tempOverwrite?: boolean;
   cookie?: string;
@@ -179,6 +180,7 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
 export default function App() {
   const [url, setUrl] = useState("");
   const [newOpen, setNewOpen] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
   const [query, setQuery] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>(() => {
@@ -208,6 +210,19 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    const tick = () => {
+      const now = Date.now();
+      setDownloads((prev) => {
+        if (!prev.some((d) => d.status === "scheduled" && d.scheduledAt && d.scheduledAt <= now)) return prev;
+        return prev.map((d) => d.status === "scheduled" && d.scheduledAt && d.scheduledAt <= now
+          ? { ...d, status: "queued" as Status, scheduledAt: undefined } : d);
+      });
+    };
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => clearInterval(t);
   }, []);
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
@@ -290,14 +305,17 @@ export default function App() {
     const trimmed = url.trim();
     if (!trimmed) return;
     const id = crypto.randomUUID();
+    const when = scheduleAt ? new Date(scheduleAt).getTime() : 0;
+    const scheduled = when > Date.now();
     setDownloads((prev) => [
-      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 },
+      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0, scheduledAt: scheduled ? when : undefined },
       ...prev,
     ]);
     setUrl("");
+    setScheduleAt("");
     try {
       const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url: trimmed });
-      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, status: "ready" } : d));
+      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, status: scheduled ? "scheduled" : "ready" } : d));
     } catch (e) {
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: trimmed, status: "failed", error: String(e) } : d));
     }
@@ -356,7 +374,7 @@ export default function App() {
   };
   const inCategory = (d: Download, c: string) => {
     if (c === "All") return true;
-    if (c === "Downloading") return d.status === "downloading" || d.status === "paused";
+    if (c === "Downloading") return d.status === "downloading" || d.status === "paused" || d.status === "scheduled" || d.status === "queued";
     if (c === "Completed") return d.status === "completed";
     const ext = d.filename.split(".").pop() ?? "";
     if (c === "Others") {
@@ -549,9 +567,14 @@ export default function App() {
                       </div>
                     </div>
                   </div>
+                  <div className="px-6 pb-5 -mt-1">
+                    <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500 flex items-center gap-1.5"><RiTimeLine className="size-3.5" />Schedule for later (optional)</label>
+                    <input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)}
+                      className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
+                  </div>
                   <div className="flex justify-end gap-2 px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 rounded-b-3xl">
                     <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />Add download</button>
+                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{scheduleAt && new Date(scheduleAt).getTime() > Date.now() ? "Schedule download" : "Add download"}</button>
                   </div>
                 </div>
               )}
@@ -586,7 +609,7 @@ export default function App() {
                 <div className="flex items-center gap-1 shrink-0">
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     {d.status === "downloading" && <button title="Pause" onClick={() => pause(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPauseLine className="size-4" /></button>}
-                    {(d.status === "paused" || d.status === "ready" || d.status === "failed") && <button title={d.status === "paused" ? "Resume" : "Start"} onClick={() => start(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPlayLine className="size-4" /></button>}
+                    {(d.status === "paused" || d.status === "ready" || d.status === "failed" || d.status === "scheduled") && <button title={d.status === "paused" ? "Resume" : "Start"} onClick={() => start(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPlayLine className="size-4" /></button>}
                     {d.status === "completed" && <button title="Open folder" onClick={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiFolderOpenLine className="size-4" /></button>}
                     <button title="Delete" onClick={() => { setDeleting(d); setDeleteSource(false); }} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-red-500/10 hover:text-red-500"><RiDeleteBinLine className="size-4" /></button>
                   </div>
@@ -617,6 +640,12 @@ export default function App() {
                 </span>
               </div>
               <div className="mt-3 flex gap-2">
+                {d.status === "scheduled" && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 text-sm text-zinc-500"><RiTimeLine className="size-4" />Starts {d.scheduledAt ? new Date(d.scheduledAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "later"}</span>
+                    <button onClick={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, scheduledAt: undefined } : x)); start(d); }} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5"><RiPlayLine className="size-4" />Start now</button>
+                  </>
+                )}
                 {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
                   <button onClick={() => start(d)} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 text-sm font-semibold px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5">
                     <RiPlayLine className="size-4" />{d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start download"}
