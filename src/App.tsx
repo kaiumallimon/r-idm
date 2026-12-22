@@ -255,9 +255,12 @@ export default function App() {
 
       <main className="px-6 py-4 space-y-3">
         {visible.length === 0 && (
-          <div className="text-center py-20 text-zinc-600">
-            <p className="text-4xl mb-3">↓</p>
-            <p className="text-sm">No downloads yet. Paste a URL above to start.</p>
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+            <div className="size-16 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center mb-5">
+              <RiDownloadLine className="size-7 text-zinc-400 dark:text-zinc-500" />
+            </div>
+            <h3 className="text-base font-semibold mb-1">No downloads yet</h3>
+            <p className="text-sm text-zinc-500 max-w-xs">Paste a URL above and R-IDM will fetch it with segmented, resumable downloads.</p>
           </div>
         )}
         {view.has("table") && visible.length > 0 && (
