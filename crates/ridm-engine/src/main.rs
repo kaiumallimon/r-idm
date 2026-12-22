@@ -27,7 +27,7 @@ async fn main() {
         let segments: u32 = args[4].parse().unwrap_or(8);
         let dest = PathBuf::from(&args[3]);
         let started = std::time::Instant::now();
-        let result = ridm_engine::download_segmented(&args[2], &dest, segments, |p| {
+        let result = ridm_engine::download_resumable(&args[2], &dest, segments, |p| {
             if let Some(total) = p.total {
                 if total > 0 {
                     print!("\r{:.1}%  {} / {} bytes", p.downloaded as f64 * 100.0 / total as f64, p.downloaded, total);

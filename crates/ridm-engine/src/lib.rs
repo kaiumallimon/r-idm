@@ -223,3 +223,118 @@ where
     }
     Ok(total)
 }
+
+/// Phase 1.4/1.5: resumable segmented download.
+/// Progress per segment is saved to `<dest>.ridm.json` as it goes, so
+/// pausing, killing the app, or a crash all resume from saved offsets.
+/// State file is deleted on completion. SQLite replaces JSON in the app layer later.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ResumeState {
+    url: String,
+    total: u64,
+    segments: u64,
+    done: Vec<u64>, // bytes completed per segment
+}
+
+pub async fn download_resumable<F>(
+    url: &str,
+    dest: &Path,
+    segments: u32,
+    on_progress: F,
+) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
+where
+    F: Fn(Progress) + Send + Sync + 'static,
+{
+    let info = probe(url).await?;
+    let total = match info.size {
+        Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
+        _ => return download_single(url, dest, on_progress).await,
+    };
+    let segments = segments.min(32) as u64;
+    let part = total / segments;
+    let state_path = dest.with_extension(format!(
+        "{}.ridm.json",
+        dest.extension().and_then(|e| e.to_str()).unwrap_or("part")
+    ));
+    let mut done = vec![0u64; segments as usize];
+    if let Ok(text) = std::fs::read_to_string(&state_path) {
+        if let Ok(saved) = serde_json::from_str::<ResumeState>(&text) {
+            if saved.url == url && saved.total == total && saved.segments == segments && dest.exists() {
+                done = saved.done;
+            }
+        }
+    }
+    if !dest.exists() {
+        let file = std::fs::File::create(dest)?;
+        file.set_len(total)?;
+        done = vec![0u64; segments as usize];
+    }
+    let done = std::sync::Arc::new(
+        done.into_iter()
+            .map(|d| std::sync::atomic::AtomicU64::new(d))
+            .collect::<Vec<_>>(),
+    );
+    let on_progress = std::sync::Arc::new(on_progress);
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()?;
+    let mut handles = Vec::new();
+    for i in 0..segments {
+        let seg_start = i * part;
+        let seg_end = if i == segments - 1 { total - 1 } else { (i + 1) * part - 1 };
+        let already = done[i as usize].load(std::sync::atomic::Ordering::Relaxed);
+        if seg_start + already > seg_end {
+            continue;
+        }
+        let url = url.to_string();
+        let dest = dest.to_path_buf();
+        let state_path = state_path.clone();
+        let client = client.clone();
+        let done = done.clone();
+        let on_progress = on_progress.clone();
+        handles.push(tokio::spawn(async move {
+            let start = seg_start + already;
+            let resp = client
+                .get(&url)
+                .header(reqwest::header::RANGE, format!("bytes={start}-{seg_end}"))
+                .send()
+                .await?
+                .error_for_status()?;
+            if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+                return Err::<(), Box<dyn std::error::Error + Send + Sync>>(
+                    "server ignored Range request".into(),
+                );
+            }
+            let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
+            tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
+            let mut stream = resp.bytes_stream();
+            let mut since_save = 0u64;
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk?;
+                file.write_all(&chunk).await?;
+                done[i as usize].fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                since_save += chunk.len() as u64;
+                if since_save >= 512 * 1024 {
+                    since_save = 0;
+                    file.flush().await?;
+                    let snapshot = ResumeState {
+                        url: url.clone(),
+                        total,
+                        segments,
+                        done: done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).collect(),
+                    };
+                    let _ = std::fs::write(&state_path, serde_json::to_string(&snapshot).unwrap_or_default());
+                }
+                let all: u64 = done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).sum();
+                on_progress(Progress { downloaded: all, total: Some(total) });
+            }
+            file.flush().await?;
+            Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+        }));
+    }
+    for handle in handles {
+        handle.await??;
+    }
+    let _ = std::fs::remove_file(&state_path);
+    Ok(total)
+}
