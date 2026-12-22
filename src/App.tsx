@@ -94,8 +94,8 @@ export default function App() {
         </div>
         <label className="text-xs text-zinc-400 flex items-center gap-2">
           Segments
-          <select value={segments} onChange={(e) => setSegments(Number(e.target.value))} className="bg-zinc-900 border border-zinc-700 rounded-md px-2 py-1 text-zinc-100">
-            {[1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n}>{n}</option>)}
+          <select value={segments} onChange={(e) => setSegments(Number(e.target.value))} className="appearance-none bg-zinc-900 border border-zinc-700 rounded-md pl-3 pr-8 py-1.5 text-zinc-100 outline-none focus:border-emerald-500 cursor-pointer bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23a1a1aa%22 stroke-width=%222%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E')] bg-no-repeat bg-[position:right_0.6rem_center]">
+            {[1, 2, 4, 8, 16, 32].map((n) => <option key={n} value={n} className="bg-zinc-900 text-zinc-100">{n}</option>)}
           </select>
         </label>
       </header>
