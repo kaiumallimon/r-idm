@@ -176,7 +176,7 @@ export default function App() {
 
   useEffect(() => {
     const active = downloads.filter((d) => d.status === "downloading").length;
-    const next = downloads.find((d) => d.status === "queued");
+    const next = downloads.find((d) => d.status === "queued" && !downloads.some((x) => x.id !== d.id && x.filename === d.filename && (x.status === "paused" || x.status === "downloading")));
     if (next && active < maxConcurrent) start(next);
   }, [downloads, maxConcurrent]);
 
