@@ -9,6 +9,10 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmen
 import { AlertDialog, Modal, ModalBody, ModalFooter, ModalHeader, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
+import {
+  RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line,
+} from "@remixicon/react";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
@@ -146,20 +150,28 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex">
-      <aside className="w-52 shrink-0 border-r border-zinc-800 p-4 hidden md:block">
+      <aside className="w-52 shrink-0 border-r border-zinc-800 p-4 hidden md:flex md:flex-col sticky top-0 h-screen">
         <h1 className="text-lg font-bold tracking-tight px-2">R-IDM</h1>
         <p className="text-[11px] text-zinc-500 px-2 mb-5">Rust-powered downloads</p>
         <nav className="space-y-1">
-          {Object.keys(categories).map((c) => (
-            <button key={c} onClick={() => setCategory(c)}
-              className={`w-full text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-800 text-white" : "text-zinc-400 hover:bg-zinc-900"}`}>
-              {c}
-            </button>
-          ))}
+          {Object.keys(categories).map((c) => {
+            const Icon = {
+              All: RiAppsLine, Downloading: RiDownloadLine, Completed: RiCheckLine,
+              Video: RiFilmLine, Music: RiMusicLine, Documents: RiFileTextLine,
+              Programs: RiWindowLine, Compressed: RiArchiveLine,
+            }[c] ?? RiAppsLine;
+            return (
+              <button key={c} onClick={() => setCategory(c)}
+                className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-800 text-white" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"}`}>
+                <Icon className="size-4 shrink-0" />
+                {c}
+              </button>
+            );
+          })}
         </nav>
-        <div className="mt-8 px-2">
+        <div className="mt-auto pt-4 border-t border-zinc-800">
           <ModalTrigger>
-            <button className="text-sm text-zinc-400 hover:text-white">Settings</button>
+            <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
             <Modal size="sm">
               {({ close }) => (
                 <>
