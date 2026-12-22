@@ -27,10 +27,28 @@ async fn main() {
         let segments: u32 = args[4].parse().unwrap_or(8);
         let dest = PathBuf::from(&args[3]);
         let started = std::time::Instant::now();
-        let result = ridm_engine::download_resumable(&args[2], &dest, segments, |p| {
+        let speed = std::sync::Arc::new(std::sync::Mutex::new((std::time::Instant::now(), 0u64, 0.0f64)));
+        let result = ridm_engine::download_resumable(&args[2], &dest, segments, move |p| {
             if let Some(total) = p.total {
                 if total > 0 {
-                    print!("\r{:.1}%  {} / {} bytes", p.downloaded as f64 * 100.0 / total as f64, p.downloaded, total);
+                    let mut state = speed.lock().unwrap();
+                    let elapsed = state.0.elapsed().as_secs_f64();
+                    if elapsed >= 0.5 {
+                        let instant = (p.downloaded - state.1) as f64 / elapsed;
+                        state.2 = if state.2 == 0.0 { instant } else { state.2 * 0.7 + instant * 0.3 };
+                        state.0 = std::time::Instant::now();
+                        state.1 = p.downloaded;
+                    }
+                    let rate = state.2;
+                    let eta = if rate > 0.0 { (total - p.downloaded) as f64 / rate } else { 0.0 };
+                    print!(
+                        "\r{:.1}%  {:.1}/{:.1} MB  {:.2} MB/s  ETA {}s   ",
+                        p.downloaded as f64 * 100.0 / total as f64,
+                        p.downloaded as f64 / 1048576.0,
+                        total as f64 / 1048576.0,
+                        rate / 1048576.0,
+                        eta as u64
+                    );
                     let _ = std::io::stdout().flush();
                 }
             }
