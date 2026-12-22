@@ -46,6 +46,17 @@ function fmt(bytes: number | null): string {
 }
 
 
+function friendlyError(e: unknown, action: string): string {
+  const msg = String(e);
+  if (/No such file or directory|os error 2|not found/i.test(msg))
+    return `Could not ${action}. The file may have been moved, renamed, or deleted.`;
+  if (/Permission denied|os error 13/i.test(msg))
+    return `Could not ${action}. Permission denied, check the folder permissions.`;
+  if (/already exists|os error 17/i.test(msg))
+    return `Could not ${action}. A file with that name already exists.`;
+  return `Could not ${action}. ${msg}`;
+}
+
 function fmtEta(seconds: number | null): string {
   if (seconds == null || !isFinite(seconds)) return "";
   if (seconds < 1) return "almost done";
@@ -275,7 +286,7 @@ export default function App() {
             if (d.id !== id) return d;
             if (status === "completed") {
               if (d.tempOverwrite) {
-                invoke("replace_file", { from: `${categoryDir(dirRef.current, d.filename)}/${d.filename}.ridm-part`, to: `${categoryDir(dirRef.current, d.filename)}/${d.filename}` }).catch((e) => alert(String(e)));
+                invoke("replace_file", { from: `${categoryDir(dirRef.current, d.filename)}/${d.filename}.ridm-part`, to: `${categoryDir(dirRef.current, d.filename)}/${d.filename}` }).catch((e) => alert(friendlyError(e, "finish replacing the file")));
               }
               void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now() };
@@ -611,7 +622,7 @@ export default function App() {
             const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].map((e) => e.toLowerCase()).includes(ext)) ?? "Others";
             let host = "";
             try { host = new URL(d.url).hostname; } catch { /* ignore */ }
-            const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)));
+            const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))
             return (
               <div key={d.id} onClick={openFolder} title="Open folder"
                 className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex items-center gap-3 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 animate-[ridm-in_.25s_ease]">
@@ -659,7 +670,7 @@ export default function App() {
                   </div>
                   <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
                   <RowMenu showFolder={false}
-                    onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))}
+                    onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
                     onCopyPath={() => navigator.clipboard.writeText(`${categoryDir(dir, d.filename)}/${d.filename}`)}
@@ -718,7 +729,7 @@ export default function App() {
                   await invoke("replace_file", { from: `${categoryDir(dir, renaming.filename)}/${renaming.filename}`, to: `${categoryDir(dir, name)}/${name}` });
                   setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
                   setRenaming(null);
-                } catch (e) { alert(String(e)); }
+                } catch (e) { alert(friendlyError(e, "rename the file")); }
               }}>Rename</Button>
             </div>
           </div>
