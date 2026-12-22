@@ -27,6 +27,7 @@ interface Download {
   speed: number;
   segments: [number, number][];
   tempOverwrite?: boolean;
+  speedHistory?: number[];
   lastTick: number;
   lastBytes: number;
 }
@@ -54,6 +55,20 @@ function fmtEta(seconds: number | null): string {
   if (m > 0) parts.push(`${m}m`);
   if (sec > 0 || parts.length === 0) parts.push(`${sec}s`);
   return parts.slice(0, 2).join(" ");
+}
+
+function SpeedWidget({ history, speed }: { history: number[]; speed: number }) {
+  const max = Math.max(...history, 1);
+  const points = history.map((v, i) => `${(i / Math.max(history.length - 1, 1)) * 100},${28 - (v / max) * 24}`).join(" ");
+  return (
+    <span className="inline-flex items-center gap-2 align-middle" title={`Peak ${fmt(Math.round(max))}/s`}>
+      <svg width="100" height="30" viewBox="0 0 100 30" className="overflow-visible">
+        <polyline points={points} fill="none" stroke="var(--ridm-accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={`0,30 ${points} 100,30`} fill="var(--ridm-accent)" opacity="0.15" stroke="none" />
+      </svg>
+      <span className="text-sm font-semibold text-zinc-900 dark:text-white">{fmt(Math.round(speed))}/s</span>
+    </span>
+  );
 }
 
 export default function App() {
@@ -459,7 +474,7 @@ export default function App() {
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}{d.segments.length > 1 ? ` · ${d.segments.length} connections` : ""}</span>
                 <span>
-                  {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
+                  {d.status === "downloading" && <span className="inline-flex items-center gap-2"><SpeedWidget history={d.speedHistory ?? []} speed={d.speed} />{eta != null && <span>ETA {fmtEta(eta)}</span>}</span>}
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
                 </span>
               </div>
