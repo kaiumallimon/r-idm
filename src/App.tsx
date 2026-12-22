@@ -488,7 +488,7 @@ export default function App() {
                 setDownloads((prev) => prev.map((x) => x.id === d.id ? renamed : x));
                 setDuplicate(null);
                 setTimeout(() => start(renamed, true), 0);
-              }}>Keep both, rename to {duplicate.filename.replace(/(\.[^.]+)?$/, " (1)$1")}</Button>
+              }}>Keep both (rename copy)</Button>
               <Button variant="secondary" onClick={() => setDuplicate(null)}>Cancel</Button>
             </div>
           </div>
