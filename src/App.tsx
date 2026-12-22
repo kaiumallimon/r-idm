@@ -58,7 +58,7 @@ function fmtEta(seconds: number | null): string {
   return parts.slice(0, 2).join(" ");
 }
 
-function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: number; status: string; speed: number }) {
+function SpeedGraph({ history, pct, status, speed, segments }: { history: number[]; pct: number; status: string; speed: number; segments: [number, number][] }) {
   const [, force] = useState(0);
   const shown = useRef<number[]>([]);
   const target = useRef<number[]>([]);
@@ -103,6 +103,15 @@ function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: n
         <path d={d} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
       <span className="absolute left-3 top-2 text-sm font-bold text-zinc-900 dark:text-white">{status === "downloading" ? `${fmt(Math.round(speed))}/s` : status}</span>
+      {segments.length > 1 && (
+        <div className="absolute inset-x-3 bottom-2 flex gap-[3px]">
+          {segments.map(([done, len], i) => (
+            <div key={i} className="h-1.5 flex-1 rounded-full bg-zinc-400/30 dark:bg-zinc-500/30 overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
+              <div className="h-full rounded-full bg-[var(--ridm-accent)] transition-[width] duration-500 ease-linear" style={{ width: `${len ? (done / len) * 100 : 0}%` }} />
+            </div>
+          ))}
+        </div>
+      )}
       <span className="absolute right-3 top-2 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
     </div>
   );
@@ -520,7 +529,7 @@ export default function App() {
                   <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
                 </div>
               </div>
-              {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />}
+              {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span>{d.status === "completed" ? fmt(d.size) : <><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}</>}</span>
                 <span>
