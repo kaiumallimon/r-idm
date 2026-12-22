@@ -498,7 +498,7 @@ export default function App() {
               </div>
               {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
-                <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}{d.segments.length > 1 ? ` · ${d.segments.length} connections` : ""}</span>
+                <span>{d.status === "completed" ? fmt(d.size) : <><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}</>}</span>
                 <span>
                   {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
