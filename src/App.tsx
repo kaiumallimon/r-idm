@@ -59,13 +59,22 @@ function fmtEta(seconds: number | null): string {
 
 function SpeedGraph({ history, pct, status }: { history: number[]; pct: number; status: string }) {
   const max = Math.max(...history, 1);
-  const pts = history.length > 1 ? history.map((v, i) => `${(i / (history.length - 1)) * 100},${36 - (v / max) * 32}`).join(" ") : "0,36 100,36";
+  const pts = history.length > 1
+    ? history.map((v, i) => [(i / (history.length - 1)) * 100, 36 - (v / max) * 32] as const)
+    : [[0, 36], [100, 36]] as const;
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[i + 1];
+    const cx = (x1 + x2) / 2;
+    d += ` C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
+  }
   return (
     <div className="relative mt-3 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 overflow-hidden">
-      <div className="absolute inset-y-0 left-0 bg-[var(--ridm-accent)] opacity-20 transition-all" style={{ width: `${pct}%` }} />
+      <div className="absolute inset-y-0 left-0 bg-[var(--ridm-accent)] opacity-20 transition-[width] duration-500 ease-linear" style={{ width: `${pct}%` }} />
       <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 40" preserveAspectRatio="none">
-        <polyline points={`0,40 ${pts} 100,40`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" />
-        <polyline points={pts} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <path d={`${d} L 100 40 L 0 40 Z`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" className="transition-all duration-500 ease-linear" />
+        <path d={d} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" className="transition-all duration-500 ease-linear" />
       </svg>
       <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
     </div>
