@@ -255,9 +255,11 @@ where
     };
     let segments = segments.min(32) as u64;
     let part = total / segments;
-    let state_path = dest.with_extension(format!(
+    let state_dir = dest.parent().map(|p| p.join(".ridm")).unwrap_or_else(|| std::path::PathBuf::from(".ridm"));
+    let _ = std::fs::create_dir_all(&state_dir);
+    let state_path = state_dir.join(format!(
         "{}.ridm.json",
-        dest.extension().and_then(|e| e.to_str()).unwrap_or("part")
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("download")
     ));
     let mut done = vec![0u64; segments as usize];
     if let Ok(text) = std::fs::read_to_string(&state_path) {

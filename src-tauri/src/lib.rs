@@ -95,9 +95,9 @@ fn pause_download(controls: tauri::State<'_, Controls>, id: String) {
 fn delete_download(dest: String) -> Result<(), String> {
     let path = PathBuf::from(&dest);
     let _ = std::fs::remove_file(&path);
-    let state = path.with_extension(format!(
+    let state = path.parent().map(|p| p.join(".ridm")).unwrap_or_default().join(format!(
         "{}.ridm.json",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("part")
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("download")
     ));
     let _ = std::fs::remove_file(state);
     Ok(())
@@ -114,9 +114,9 @@ struct FileCheck {
 fn check_file(dest: String) -> FileCheck {
     let path = PathBuf::from(&dest);
     let meta = std::fs::metadata(&path).ok();
-    let state = path.with_extension(format!(
+    let state = path.parent().map(|p| p.join(".ridm")).unwrap_or_default().join(format!(
         "{}.ridm.json",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("part")
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("download")
     ));
     FileCheck {
         exists: meta.is_some(),
