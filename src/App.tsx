@@ -57,17 +57,18 @@ function fmtEta(seconds: number | null): string {
   return parts.slice(0, 2).join(" ");
 }
 
-function SpeedWidget({ history, speed }: { history: number[]; speed: number }) {
+function SpeedGraph({ history, pct, status }: { history: number[]; pct: number; status: string }) {
   const max = Math.max(...history, 1);
-  const points = history.map((v, i) => `${(i / Math.max(history.length - 1, 1)) * 100},${28 - (v / max) * 24}`).join(" ");
+  const pts = history.length > 1 ? history.map((v, i) => `${(i / (history.length - 1)) * 100},${36 - (v / max) * 32}`).join(" ") : "0,36 100,36";
   return (
-    <span className="inline-flex items-center gap-2 align-middle" title={`Peak ${fmt(Math.round(max))}/s`}>
-      <svg width="100" height="30" viewBox="0 0 100 30" className="overflow-visible">
-        <polyline points={points} fill="none" stroke="var(--ridm-accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        <polyline points={`0,30 ${points} 100,30`} fill="var(--ridm-accent)" opacity="0.15" stroke="none" />
+    <div className="relative mt-3 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 overflow-hidden">
+      <div className="absolute inset-y-0 left-0 bg-[var(--ridm-accent)] opacity-20 transition-all" style={{ width: `${pct}%` }} />
+      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 40" preserveAspectRatio="none">
+        <polyline points={`0,40 ${pts} 100,40`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" />
+        <polyline points={pts} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="text-sm font-semibold text-zinc-900 dark:text-white">{fmt(Math.round(speed))}/s</span>
-    </span>
+      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
+    </div>
   );
 }
 
@@ -460,21 +461,11 @@ export default function App() {
                 </div>
                 <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
-              {d.segments.length > 1 ? (
-                <div className="mt-3 flex gap-[3px]">
-                  {d.segments.map(([done, len], i) => (
-                    <div key={i} className="h-2.5 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
-                      <div className={`h-full bg-[var(--ridm-accent)] rounded-full transition-all ${d.status === "downloading" ? "animate-pulse" : ""}`} style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-3"><ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} /></div>
-              )}
+              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} />
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}{d.segments.length > 1 ? ` · ${d.segments.length} connections` : ""}</span>
                 <span>
-                  {d.status === "downloading" && <span className="inline-flex items-center gap-2"><SpeedWidget history={d.speedHistory ?? []} speed={d.speed} />{eta != null && <span>ETA {fmtEta(eta)}</span>}</span>}
+                  {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
                 </span>
               </div>
