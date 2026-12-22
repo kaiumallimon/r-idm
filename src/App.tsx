@@ -151,6 +151,13 @@ export default function App() {
   }
 
   async function start(d: Download, force = false) {
+    if (!force) {
+      const clash = downloadsRef.current.find((x) => x.id !== d.id && x.filename === d.filename && (x.status === "downloading" || x.status === "queued"));
+      if (clash) {
+        setDuplicate(d);
+        return;
+      }
+    }
     if (!force && d.status !== "paused") {
       const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${dir}/${d.filename}` });
       if (check.exists && !check.resumable) {
