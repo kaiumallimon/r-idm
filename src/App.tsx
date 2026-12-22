@@ -30,6 +30,23 @@ function fmt(bytes: number | null): string {
   return `${(bytes / 1073741824).toFixed(2)} GB`;
 }
 
+
+function fmtEta(seconds: number | null): string {
+  if (seconds == null || !isFinite(seconds)) return "";
+  if (seconds < 1) return "almost done";
+  const s = Math.round(seconds);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const parts: string[] = [];
+  if (d > 0) parts.push(`${d}d`);
+  if (h > 0) parts.push(`${h}h`);
+  if (m > 0) parts.push(`${m}m`);
+  if (sec > 0 || parts.length === 0) parts.push(`${sec}s`);
+  return parts.slice(0, 2).join(" ");
+}
+
 export default function App() {
   const [url, setUrl] = useState("");
   const [segments, setSegments] = useState(8);
@@ -199,7 +216,7 @@ export default function App() {
                         <ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} />
                         <span className="text-xs text-zinc-500">{pct.toFixed(1)}%</span>
                       </td>
-                      <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s` : "-"}</td>
+                      <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s${d.speed > 0 && d.size ? ` · ${fmtEta((d.size - d.downloaded) / d.speed)}` : ""}` : "-"}</td>
                       <td className="px-4 py-3"><Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip></td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
@@ -223,7 +240,7 @@ export default function App() {
         )}
         {view.has("list") && visible.map((d) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
-          const eta = d.speed > 0 && d.size ? Math.round((d.size - d.downloaded) / d.speed) : null;
+          const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           return (
             <div key={d.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
               <div className="flex items-start justify-between gap-4">
@@ -237,7 +254,7 @@ export default function App() {
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span>{fmt(d.downloaded)} / {fmt(d.size)} · {pct.toFixed(1)}%{d.supportsRange ? " · segmented" : ""}</span>
                 <span>
-                  {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${eta}s` : ""}`}
+                  {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
                 </span>
               </div>
