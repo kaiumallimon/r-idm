@@ -362,13 +362,13 @@ export default function App() {
             <table className="w-full text-sm table-fixed">
               <thead>
                 <tr className="text-left text-xs text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="px-4 py-3 font-medium w-12">#</th>
+                  <th className="px-4 py-3 font-medium w-16">#</th>
                   <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium w-24">Size</th>
-                  <th className="px-4 py-3 font-medium w-48">Progress</th>
-                  <th className="px-4 py-3 font-medium w-36">Speed</th>
-                  <th className="px-4 py-3 font-medium w-28">Status</th>
-                  <th className="px-4 py-3 font-medium w-36">Actions</th>
+                  <th className="px-4 py-3 font-medium w-32">Size</th>
+                  <th className="px-4 py-3 font-medium w-64">Progress</th>
+                  <th className="px-4 py-3 font-medium w-48">Speed</th>
+                  <th className="px-4 py-3 font-medium w-36">Status</th>
+                  <th className="px-4 py-3 font-medium w-48">Actions</th>
                 </tr>
               </thead>
               <tbody>
