@@ -297,7 +297,12 @@ where
         let on_progress = on_progress.clone();
         let pause_flag = pause_flag.clone();
         handles.push(tokio::spawn(async move {
+          let mut attempt = 0u32;
+          loop {
+            let already = done[i as usize].load(std::sync::atomic::Ordering::Relaxed);
+            if seg_start + already > seg_end { break Ok::<(), Box<dyn std::error::Error + Send + Sync>>(()); }
             let start = seg_start + already;
+            let result: Result<(), Box<dyn std::error::Error + Send + Sync>> = async {
             let resp = client
                 .get(&url)
                 .header(reqwest::header::RANGE, format!("bytes={start}-{seg_end}"))
@@ -352,6 +357,16 @@ where
             }
             file.flush().await?;
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+            }.await;
+            match result {
+                Ok(()) => break Ok(()),
+                Err(e) => {
+                    if e.to_string() == "paused" || attempt >= 5 { break Err(e); }
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))).await;
+                }
+            }
+          }
         }));
     }
     for handle in handles {
