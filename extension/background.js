@@ -1,10 +1,15 @@
 const BRIDGE = "http://127.0.0.1:17322";
 
 async function sendToRidm(url, filename) {
+  let cookie = null;
+  try {
+    const cookies = await chrome.cookies.getAll({ url });
+    if (cookies.length) cookie = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+  } catch { /* no cookie access */ }
   const res = await fetch(`${BRIDGE}/download`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, filename: filename || null }),
+    body: JSON.stringify({ url, filename: filename || null, cookie }),
   });
   if (!res.ok) throw new Error("R-IDM rejected the download");
 }

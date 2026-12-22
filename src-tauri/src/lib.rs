@@ -28,8 +28,9 @@ struct ProgressEvent {
 }
 
 #[tauri::command]
-async fn probe_url(url: String) -> Result<ProbeResult, String> {
-    let p = ridm_engine::probe(&url).await.map_err(|e| e.to_string())?;
+async fn probe_url(url: String, cookie: Option<String>) -> Result<ProbeResult, String> {
+    let headers = cookie.map(|c| vec![("Cookie".to_string(), c)]).unwrap_or_default();
+    let p = ridm_engine::probe_with(&url, &headers).await.map_err(|e| e.to_string())?;
     Ok(ProbeResult {
         filename: p.filename,
         size: p.size,
@@ -47,6 +48,7 @@ async fn start_download(
     url: String,
     dest: String,
     segments: u32,
+    cookie: Option<String>,
 ) -> Result<(), String> {
     let dest = PathBuf::from(dest);
     if let Some(parent) = dest.parent() {
@@ -57,7 +59,7 @@ async fn start_download(
     tokio::spawn(async move {
         let app2 = app.clone();
         let id2 = id.clone();
-        let result = ridm_engine::download_resumable_control(&url, &dest, segments, flag, move |p| {
+        let result = ridm_engine::download_resumable_control(&url, &dest, segments, cookie.map(|c| vec![("Cookie".to_string(), c)]).unwrap_or_default(), flag, move |p| {
             let _ = app2.emit(
                 "download-progress",
                 ProgressEvent {
@@ -163,12 +165,13 @@ fn start_bridge(app: tauri::AppHandle) {
                 if req.starts_with("POST /download") {
                     let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
                     #[derive(serde::Deserialize)]
-                    struct In { url: String, filename: Option<String> }
+                    struct In { url: String, filename: Option<String>, cookie: Option<String> }
                     if let Ok(input) = serde_json::from_str::<In>(body) {
                         if input.url.starts_with("http://") || input.url.starts_with("https://") {
                             let label = format!("capture-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
                             let mut q = format!("capture.html?url={}", urlencoding(&input.url));
                             if let Some(f) = &input.filename { q.push_str(&format!("&filename={}", urlencoding(f))); }
+                            if let Some(c) = &input.cookie { q.push_str(&format!("&cookie={}", urlencoding(c))); }
                             let _ = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(q.into()))
                                 .title("R-IDM")
                                 .inner_size(460.0, 300.0)

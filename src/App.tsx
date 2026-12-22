@@ -29,6 +29,7 @@ interface Download {
   speed: number;
   segments: [number, number][];
   tempOverwrite?: boolean;
+  cookie?: string;
   speedHistory?: number[];
   lastTick: number;
   lastBytes: number;
@@ -247,8 +248,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean }>("capture-confirmed", (event) => {
-      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, downloaded: 0, status: "ready", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
+    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string }>("capture-confirmed", (event) => {
+      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, downloaded: 0, status: "ready", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
       setDownloads((prev) => [d, ...prev]);
       setTimeout(() => startRef.current(d), 50);
     });
@@ -307,7 +308,7 @@ export default function App() {
     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
     const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
     if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
-    await invoke("start_download", { id: d.id, url: d.url, dest: `${categoryDir(dir, d.filename)}/${destName}`, segments });
+    await invoke("start_download", { id: d.id, url: d.url, dest: `${categoryDir(dir, d.filename)}/${destName}`, segments, cookie: d.cookie });
   }
 
   useEffect(() => {

@@ -3,6 +3,17 @@ use std::path::Path;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 
+pub type Headers = Vec<(String, String)>;
+fn client_with(headers: &Headers, timeout_secs: u64) -> Result<reqwest::Client, Box<dyn std::error::Error + Send + Sync>> {
+    let mut map = reqwest::header::HeaderMap::new();
+    for (k, v) in headers {
+        if let (Ok(name), Ok(val)) = (reqwest::header::HeaderName::from_bytes(k.as_bytes()), reqwest::header::HeaderValue::from_str(v)) {
+            map.insert(name, val);
+        }
+    }
+    Ok(reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(timeout_secs)).default_headers(map).build()?)
+}
+
 pub struct Progress {
     pub downloaded: u64,
     pub total: Option<u64>,
@@ -21,10 +32,9 @@ pub struct Probe {
 /// Phase 1.2: inspect a URL without downloading the body.
 /// Uses HEAD first; some servers refuse HEAD, then falls back to a
 /// 1-byte Range GET, which also proves Range support directly.
-pub async fn probe(url: &str) -> Result<Probe, Box<dyn std::error::Error + Send + Sync>> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .build()?;
+pub async fn probe(url: &str) -> Result<Probe, Box<dyn std::error::Error + Send + Sync>> { probe_with(url, &Vec::new()).await }
+pub async fn probe_with(url: &str, headers: &Headers) -> Result<Probe, Box<dyn std::error::Error + Send + Sync>> {
+    let client = client_with(headers, 10)?;
     let head = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         client.head(url).send(),
@@ -134,12 +144,13 @@ fn percent_decode(s: &str) -> String {
 pub async fn download_single<F>(
     url: &str,
     dest: &Path,
+    headers: &Headers,
     mut on_progress: F,
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
 where
     F: FnMut(Progress),
 {
-    let response = reqwest::get(url).await?.error_for_status()?;
+    let response = client_with(headers, 15)?.get(url).send().await?.error_for_status()?;
     let total = response.content_length();
     let mut file = File::create(dest).await?;
     let mut stream = response.bytes_stream();
@@ -167,10 +178,11 @@ pub async fn download_segmented<F>(
 where
     F: Fn(Progress) + Send + Sync + 'static,
 {
-    let info = probe(url).await?;
+    let headers: Headers = Vec::new();
+    let info = probe_with(url, &headers).await?;
     let total = match info.size {
         Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
-        _ => return download_single(url, dest, on_progress).await,
+        _ => return download_single(url, dest, &headers, on_progress).await,
     };
     let segments = segments.min(32) as u64;
     let part = total / segments;
@@ -181,9 +193,7 @@ where
     }
     let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let on_progress = std::sync::Arc::new(on_progress);
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .build()?;
+    let client = client_with(&headers, 15)?;
     let mut handles = Vec::new();
     for i in 0..segments {
         let start = i * part;
@@ -259,16 +269,17 @@ pub async fn download_resumable_control<F>(
     url: &str,
     dest: &Path,
     segments: u32,
+    headers: Headers,
     pause_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
     on_progress: F,
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
 where
     F: Fn(Progress) + Send + Sync + 'static,
 {
-    let info = probe(url).await?;
+    let info = probe_with(url, &headers).await?;
     let total = match info.size {
         Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
-        _ => return download_single(url, dest, on_progress).await,
+        _ => return download_single(url, dest, &headers, on_progress).await,
     };
     let segments = segments.min(32) as u64;
     let part = total / segments;
@@ -297,9 +308,7 @@ where
             .collect::<Vec<_>>(),
     );
     let on_progress = std::sync::Arc::new(on_progress);
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .build()?;
+    let client = client_with(&headers, 15)?;
     let mut handles = Vec::new();
     for i in 0..segments {
         let seg_start = i * part;
@@ -409,6 +418,7 @@ where
         url,
         dest,
         segments,
+        Vec::new(),
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         on_progress,
     )

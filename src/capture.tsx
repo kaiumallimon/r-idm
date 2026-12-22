@@ -23,11 +23,12 @@ function Capture() {
   const params = new URLSearchParams(location.search);
   const url = params.get("url") ?? "";
   const givenName = params.get("filename") || null;
+  const cookie = params.get("cookie") || undefined;
   const [info, setInfo] = useState<{ filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const dir = localStorage.getItem("ridm-dir") ?? "~/Downloads";
 
   useEffect(() => {
-    invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url })
+    invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url, cookie })
       .then((p) => setInfo({ filename: givenName || p.filename, size: p.size, supportsRange: p.supports_range }))
       .catch(() => setInfo({ filename: givenName || url.split("/").pop() || "download", size: null, supportsRange: false }));
   }, []);
@@ -35,7 +36,7 @@ function Capture() {
   const close = () => getCurrentWindow().close();
   const start = async () => {
     if (!info) return;
-    await emit("capture-confirmed", { url, filename: info.filename, size: info.size, supportsRange: info.supportsRange });
+    await emit("capture-confirmed", { url, filename: info.filename, size: info.size, supportsRange: info.supportsRange, cookie });
     close();
   };
 
