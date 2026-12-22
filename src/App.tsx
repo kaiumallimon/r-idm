@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
@@ -238,7 +238,7 @@ export default function App() {
                           <button onClick={() => pause(d)} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Pause</button>
                         )}
                         {d.status === "completed" && (
-                          <button onClick={() => openPath(`${dir}/${d.filename}`)} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Open</button>
+                          <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Open</button>
                         )}
                         <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-xs mr-3">Remove</button>
                         <ModalTrigger>
@@ -300,8 +300,8 @@ export default function App() {
                 )}
                 {d.status === "completed" && (
                   <>
-                    <button onClick={() => openPath(`${dir}/${d.filename}`)} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open file</button>
-                    <button onClick={() => openPath(dir)} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
+                    <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open file</button>
+                    <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
                   </>
                 )}
                 <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
