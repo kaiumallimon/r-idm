@@ -13,7 +13,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -118,24 +118,27 @@ function SpeedGraph({ history, pct, status, speed, segments }: { history: number
   );
 }
 
-function RowMenu({ onOpenFolder, onDelete, showFolder }: { onOpenFolder: () => void; onDelete: () => void; showFolder: boolean }) {
+function RowMenu({ onOpenFolder, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties }: { onOpenFolder: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void }) {
   const [open, setOpen] = useState(false);
+  const item = (icon: React.ReactNode, label: string, fn: () => void, danger = false) => (
+    <DropdownItem onSelect={() => { setOpen(false); fn(); }} className={`px-2 py-1.5 ${danger ? "text-red-500" : ""}`}>
+      {icon}
+      <span className="text-sm">{label}</span>
+    </DropdownItem>
+  );
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen}>
       <DropdownTrigger aria-label="More actions" className="flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white">
         <RiMore2Line className="size-5" />
       </DropdownTrigger>
-      <DropdownPopover aria-label="Download actions" className="w-48 p-1.5">
-        {showFolder && (
-          <DropdownItem onSelect={() => { setOpen(false); onOpenFolder(); }} className="px-2 py-1.5">
-            <RiFolderOpenLine className="size-4 shrink-0" />
-            <span className="text-sm">Open folder</span>
-          </DropdownItem>
-        )}
-        <DropdownItem onSelect={() => { setOpen(false); onDelete(); }} className="px-2 py-1.5 text-red-500">
-          <RiDeleteBinLine className="size-4 shrink-0" />
-          <span className="text-sm">Delete</span>
-        </DropdownItem>
+      <DropdownPopover aria-label="Download actions" className="w-52 p-1.5">
+        {showFolder && item(<RiFolderOpenLine className="size-4 shrink-0" />, "Open folder", onOpenFolder)}
+        {item(<RiLinksLine className="size-4 shrink-0" />, "Copy download URL", onCopyUrl)}
+        {item(<RiFileCopyLine className="size-4 shrink-0" />, "Copy file path", onCopyPath)}
+        {showFolder && item(<RiEditLine className="size-4 shrink-0" />, "Rename file", onRename)}
+        {item(<RiRestartLine className="size-4 shrink-0" />, "Redownload", onRedownload)}
+        {item(<RiInformationLine className="size-4 shrink-0" />, "Properties", onProperties)}
+        {item(<RiDeleteBinLine className="size-4 shrink-0" />, "Delete", onDelete, true)}
       </DropdownPopover>
     </Dropdown>
   );
@@ -184,6 +187,9 @@ export default function App() {
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
   const [duplicate, setDuplicate] = useState<Download | null>(null);
   const [deleting, setDeleting] = useState<Download | null>(null);
+  const [renaming, setRenaming] = useState<Download | null>(null);
+  const [renameText, setRenameText] = useState("");
+  const [propsFor, setPropsFor] = useState<Download | null>(null);
   const [deleteSource, setDeleteSource] = useState(false);
   const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
   const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
@@ -493,7 +499,14 @@ export default function App() {
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
-                  <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
+                  <RowMenu showFolder={d.status === "completed"}
+                    onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))}
+                    onDelete={() => { setDeleting(d); setDeleteSource(false); }}
+                    onCopyUrl={() => navigator.clipboard.writeText(d.url)}
+                    onCopyPath={() => navigator.clipboard.writeText(`${categoryDir(dir, d.filename)}/${d.filename}`)}
+                    onRename={() => { setRenaming(d); setRenameText(d.filename); }}
+                    onRedownload={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, downloaded: 0, segments: [], status: "queued" as Status } : x)); }}
+                    onProperties={() => setPropsFor(d)} />
                 </div>
               </div>
               {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />}
@@ -519,6 +532,41 @@ export default function App() {
           );
         })}
       </main>
+      {renaming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setRenaming(null)}>
+          <div className="w-[420px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold mb-3">Rename file</h3>
+            <input value={renameText} onChange={(e) => setRenameText(e.target.value)} autoFocus className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
+            <div className="flex justify-end gap-2 mt-4">
+              <Button variant="secondary" onClick={() => setRenaming(null)}>Cancel</Button>
+              <Button onClick={async () => {
+                const name = renameText.trim();
+                if (!name || name === renaming.filename) { setRenaming(null); return; }
+                try {
+                  await invoke("replace_file", { from: `${categoryDir(dir, renaming.filename)}/${renaming.filename}`, to: `${categoryDir(dir, name)}/${name}` });
+                  setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
+                  setRenaming(null);
+                } catch (e) { alert(String(e)); }
+              }}>Rename</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {propsFor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPropsFor(null)}>
+          <div className="w-[460px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold mb-3 break-all">{propsFor.filename}</h3>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Size</dt><dd>{fmt(propsFor.size)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Status</dt><dd className="capitalize">{propsFor.status}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Segments</dt><dd>{propsFor.segments.length || segments}</dd></div>
+              <div><dt className="text-zinc-500 mb-0.5">Save path</dt><dd className="break-all text-xs">{categoryDir(dir, propsFor.filename)}/{propsFor.filename}</dd></div>
+              <div><dt className="text-zinc-500 mb-0.5">URL</dt><dd className="break-all text-xs">{propsFor.url}</dd></div>
+            </dl>
+            <div className="flex justify-end mt-4"><Button variant="secondary" onClick={() => setPropsFor(null)}>Close</Button></div>
+          </div>
+        </div>
+      )}
       {deleting && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
