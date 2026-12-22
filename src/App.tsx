@@ -180,7 +180,9 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
 export default function App() {
   const [url, setUrl] = useState("");
   const [newOpen, setNewOpen] = useState(false);
-  const [scheduleAt, setScheduleAt] = useState("");
+  const [schedDate, setSchedDate] = useState("");
+  const [schedTime, setSchedTime] = useState("");
+  const scheduleWhen = schedDate && schedTime ? new Date(`${schedDate}T${schedTime}`).getTime() : 0;
   const [query, setQuery] = useState("");
   const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>(() => {
@@ -305,14 +307,14 @@ export default function App() {
     const trimmed = url.trim();
     if (!trimmed) return;
     const id = crypto.randomUUID();
-    const when = scheduleAt ? new Date(scheduleAt).getTime() : 0;
+    const when = scheduleWhen;
     const scheduled = when > Date.now();
     setDownloads((prev) => [
       { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0, scheduledAt: scheduled ? when : undefined },
       ...prev,
     ]);
     setUrl("");
-    setScheduleAt("");
+    setSchedDate(""); setSchedTime("");
     try {
       const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url: trimmed });
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, status: scheduled ? "scheduled" : "ready" } : d));
@@ -569,12 +571,14 @@ export default function App() {
                   </div>
                   <div className="px-6 pb-5 -mt-1">
                     <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500 flex items-center gap-1.5"><RiTimeLine className="size-3.5" />Schedule for later (optional)</label>
-                    <input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)}
-                      className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
+                    <div className="mt-2 grid grid-cols-2 gap-3">
+                      <input type="date" aria-label="Schedule date" value={schedDate} onChange={(e) => setSchedDate(e.target.value)} className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
+                      <input type="time" aria-label="Schedule time" value={schedTime} onChange={(e) => setSchedTime(e.target.value)} className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2 px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 rounded-b-3xl">
                     <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{scheduleAt && new Date(scheduleAt).getTime() > Date.now() ? "Schedule download" : "Add download"}</button>
+                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{scheduleWhen > Date.now() ? "Schedule download" : "Add download"}</button>
                   </div>
                 </div>
               )}
