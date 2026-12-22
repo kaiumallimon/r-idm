@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Dropdown, DropdownItem, DropdownPopover, DropdownTrigger } from "@/components/base/dropdown/dropdown";
 import { Select, SelectItem } from "@/components/base/select/select";
@@ -163,7 +162,6 @@ export default function App() {
   }, [downloads]);
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
-  const [view, setView] = useState<Set<string>>(new Set(["list"]));
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
   const [settingsPage, setSettingsPage] = useState("General");
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
@@ -431,10 +429,6 @@ export default function App() {
       <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">{category}</h2>
         <div className="flex items-center gap-4">
-        <SegmentedControl selectedKeys={view} onSelectionChange={(keys) => keys.size > 0 && setView(new Set(keys as Set<string>))} aria-label="View">
-          <SegmentedControlItem id="list">List</SegmentedControlItem>
-          <SegmentedControlItem id="table">Table</SegmentedControlItem>
-        </SegmentedControl>
         </div>
       </header>
 
@@ -462,61 +456,7 @@ export default function App() {
             <p className="text-sm text-zinc-500 max-w-xs">Paste a URL above and R-IDM will fetch it with segmented, resumable downloads.</p>
           </div>
         )}
-        {view.has("table") && visible.length > 0 && (
-          <div className="overflow-x-auto bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-            <table className="w-full text-sm table-fixed">
-              <thead>
-                <tr className="text-left text-xs text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="px-4 py-3 font-medium w-16">#</th>
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium w-32">Size</th>
-                  <th className="px-4 py-3 font-medium w-64">Progress</th>
-                  <th className="px-4 py-3 font-medium w-48">Speed</th>
-                  <th className="px-4 py-3 font-medium w-36">Status</th>
-                  <th className="px-4 py-3 font-medium w-48">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((d, i) => {
-                  const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
-                  return (
-                    <tr key={d.id} className="border-b border-zinc-200 dark:border-zinc-800/60 last:border-0">
-                      <td className="px-4 py-3 text-zinc-400">{i + 1}</td>
-                      <td className="px-4 py-3 truncate font-bold" title={d.filename}>{d.filename}</td>
-                      <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
-                      <td className="px-4 py-3">
-                        {d.segments.length > 1 ? (
-                          <div className="flex gap-[2px]">
-                            {d.segments.map(([done, len], i) => (
-                              <div key={i} className="h-1.5 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                                <div className="h-full bg-[var(--ridm-accent)] rounded-full" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} />
-                        )}
-                        <span className="text-xs text-zinc-500">{pct.toFixed(1)}%</span>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s${d.speed > 0 && d.size ? ` · ${fmtEta((d.size - d.downloaded) / d.speed)}` : ""}` : "-"}</td>
-                      <td className="px-4 py-3"><Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip></td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
-                          <button onClick={() => start(d)} title={d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"} className="text-[var(--ridm-accent)] hover:opacity-80 mr-2 align-middle"><RiPlayLine className="size-4" /></button>
-                        )}
-                        {d.status === "downloading" && (
-                          <button onClick={() => pause(d)} title="Pause" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiPauseLine className="size-4" /></button>
-                        )}
-                        <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {view.has("list") && visible.map((d) => {
+        {visible.map((d) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           return (
