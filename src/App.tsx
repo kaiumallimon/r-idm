@@ -168,7 +168,7 @@ export default function App() {
             }[c] ?? RiAppsLine;
             return (
               <button key={c} onClick={() => setCategory(c)}
-                className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-200 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:bg-zinc-900 hover:text-zinc-200"}`}>
+                className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"}`}>
                 <Icon className="size-4 shrink-0" />
                 {c}
               </button>
@@ -177,7 +177,7 @@ export default function App() {
         </nav>
         <div className="mt-auto pt-4 border-t border-zinc-200 dark:border-zinc-800">
           <ModalTrigger>
-            <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:bg-zinc-900 hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
+            <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
             <Modal size="sm">
               {({ close }) => (
                 <>
@@ -306,7 +306,7 @@ export default function App() {
                         {d.status === "completed" && (
                           <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white text-xs font-medium mr-3">Open</button>
                         )}
-                        <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-xs mr-3">Remove</button>
+                        <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 text-xs mr-3">Remove</button>
                         <ModalTrigger>
                           <button className="text-red-500/80 hover:text-red-400 text-xs">Delete</button>
                           <AlertDialog
@@ -370,7 +370,7 @@ export default function App() {
                     <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
                   </>
                 )}
-                <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
+                <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
                 <ModalTrigger>
                   <button className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5">Delete file</button>
                   <AlertDialog
