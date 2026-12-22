@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ProgressBar } from "@/components/base/progress/progress";
+import { RevenueChartCard } from "@/components/application/dashboard/revenue-chart-card";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
@@ -55,31 +56,6 @@ function fmtEta(seconds: number | null): string {
   if (m > 0) parts.push(`${m}m`);
   if (sec > 0 || parts.length === 0) parts.push(`${sec}s`);
   return parts.slice(0, 2).join(" ");
-}
-
-function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: number; status: string; speed: number }) {
-  const max = Math.max(...history, 1);
-  const pts = history.length > 1
-    ? history.map((v, i) => [(i / (history.length - 1)) * 100, 36 - (v / max) * 32] as const)
-    : [[0, 36], [100, 36]] as const;
-  let d = `M ${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [x1, y1] = pts[i];
-    const [x2, y2] = pts[i + 1];
-    const cx = (x1 + x2) / 2;
-    d += ` C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
-  }
-  return (
-    <div className="relative mt-3 h-16 rounded-lg bg-zinc-100 dark:bg-zinc-800/60 overflow-hidden">
-      <div className="absolute inset-y-0 left-0 bg-[var(--ridm-accent)] opacity-20 transition-[width] duration-500 ease-linear" style={{ width: `${pct}%` }} />
-      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 40" preserveAspectRatio="none">
-        <path d={`${d} L 100 40 L 0 40 Z`} fill="var(--ridm-accent)" opacity="0.35" stroke="none" className="transition-all duration-500 ease-linear" />
-        <path d={d} fill="none" stroke="var(--ridm-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" className="transition-all duration-500 ease-linear" />
-      </svg>
-      <span className="absolute left-3 top-2 text-sm font-bold text-zinc-900 dark:text-white">{status === "downloading" ? `${fmt(Math.round(speed))}/s` : status}</span>
-      <span className="absolute right-3 top-2 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
-    </div>
-  );
 }
 
 export default function App() {
@@ -471,7 +447,13 @@ export default function App() {
                 </div>
                 <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
-              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} />
+              <div className="mt-3">
+                <RevenueChartCard
+                  title={`${fmt(Math.round(d.speed))}/s · ${pct.toFixed(1)}%`}
+                  className="!h-40"
+                  data={(d.speedHistory?.length ? d.speedHistory : [0, 0]).map((v, i, arr) => ({ label: `${i}s`, current: Math.round(v / 1024), previous: Math.round((arr[Math.max(0, i - 5)] ?? 0) / 1024) }))}
+                />
+              </div>
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}{d.segments.length > 1 ? ` · ${d.segments.length} connections` : ""}</span>
                 <span>
