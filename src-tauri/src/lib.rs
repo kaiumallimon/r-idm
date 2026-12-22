@@ -115,6 +115,7 @@ fn default_download_dir() -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(Controls::default())
         .invoke_handler(tauri::generate_handler![
             probe_url,

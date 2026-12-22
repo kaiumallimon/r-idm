@@ -6,7 +6,9 @@ import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
-import { AlertDialog, ModalTrigger } from "@/components/base/modal/modal";
+import { AlertDialog, Modal, ModalBody, ModalFooter, ModalHeader, ModalTrigger } from "@/components/base/modal/modal";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Button } from "@/components/base/buttons/button";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
@@ -51,7 +53,7 @@ function fmtEta(seconds: number | null): string {
 
 export default function App() {
   const [url, setUrl] = useState("");
-  const [segments, setSegments] = useState(8);
+  const [segments, setSegments] = useState(() => Number(localStorage.getItem("ridm-segments")) || 8);
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
@@ -60,7 +62,9 @@ export default function App() {
   downloadsRef.current = downloads;
 
   useEffect(() => {
-    invoke<string>("default_download_dir").then(setDir);
+    const savedDir = localStorage.getItem("ridm-dir");
+    if (savedDir) setDir(savedDir);
+    else invoke<string>("default_download_dir").then(setDir);
     const unlisten = listen<{ id: string; downloaded: number; total: number | null; segments: [number, number][]; status: string; error: string | null }>(
       "download-progress",
       (event) => {
@@ -153,6 +157,42 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <div className="mt-8 px-2">
+          <ModalTrigger>
+            <button className="text-sm text-zinc-400 hover:text-white">Settings</button>
+            <Modal size="sm">
+              {({ close }) => (
+                <>
+                  <ModalHeader title="Settings" description="Download folder and defaults." />
+                  <ModalBody>
+                    <div className="space-y-5">
+                      <div>
+                        <p className="text-sm font-medium mb-1">Download folder</p>
+                        <p className="text-xs text-zinc-500 break-all mb-2">{dir}</p>
+                        <Button variant="secondary" onClick={async () => {
+                          const picked = await openDialog({ directory: true, defaultPath: dir });
+                          if (typeof picked === "string") { setDir(picked); localStorage.setItem("ridm-dir", picked); }
+                        }}>Choose folder</Button>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium mb-2">Default segments</p>
+                        <Select size="sm" aria-label="Default segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[90px]">
+                          {[1, 2, 4, 8, 16, 32].map((n) => (
+                            <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
+                          ))}
+                        </Select>
+                        <p className="text-xs text-zinc-500 mt-2">More segments help when a server throttles each connection. 8 is a good default.</p>
+                      </div>
+                    </div>
+                  </ModalBody>
+                  <ModalFooter>
+                    <Button onClick={close}>Done</Button>
+                  </ModalFooter>
+                </>
+              )}
+            </Modal>
+          </ModalTrigger>
+        </div>
       </aside>
       <div className="flex-1 min-w-0">
       <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
@@ -164,7 +204,7 @@ export default function App() {
         </SegmentedControl>
         <div className="flex items-center gap-2">
           <span className="text-xs text-zinc-400">Segments</span>
-          <Select size="sm" aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => setSegments(Number(key))} className="w-[72px]">
+          <Select size="sm" aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[72px]">
             {[1, 2, 4, 8, 16, 32].map((n) => (
               <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
             ))}
