@@ -138,8 +138,6 @@ fn replace_file(from: String, to: String) -> Result<(), String> {
 }
 
 
-#[derive(Serialize, Clone)]
-struct CaptureEvent { url: String, filename: Option<String> }
 
 fn urlencoding(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 
