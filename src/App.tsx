@@ -262,14 +262,6 @@ export default function App() {
           <SegmentedControlItem id="list">List</SegmentedControlItem>
           <SegmentedControlItem id="table">Table</SegmentedControlItem>
         </SegmentedControl>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">Segments</span>
-          <Select size="sm" aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[72px]">
-            {[1, 2, 4, 8, 16, 32].map((n) => (
-              <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
-            ))}
-          </Select>
-        </div>
         </div>
       </header>
 
