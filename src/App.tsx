@@ -13,7 +13,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -468,31 +468,50 @@ export default function App() {
         </div>
       </aside>
       <div className="flex-1 min-w-0 flex flex-col h-full">
-      <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between gap-4">
         <h2 className="text-base font-semibold">{category}</h2>
-        <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
+        <div className="flex items-center gap-3">
+          <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
+          <ModalTrigger>
+            <button className="flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg shrink-0"><RiAddLine className="size-4" />New download</button>
+            <Modal size="md">
+              {({ close }) => (
+                <div>
+                  <div className="flex items-center justify-between mb-5">
+                    <div className="flex items-center gap-2.5">
+                      <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-8 rounded-lg dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-8 rounded-lg hidden dark:block" />
+                      <h3 className="text-base font-semibold">New download</h3>
+                    </div>
+                    <button onClick={close} aria-label="Close" className="size-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center">×</button>
+                  </div>
+                  <label className="text-xs font-medium text-zinc-500">Download URL</label>
+                  <input
+                    autoFocus
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
+                    placeholder="Paste download URL..."
+                    className="mt-1.5 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+                  />
+                  <p className="text-xs text-zinc-500 mt-3">Saving to {dir} · {segments} segments</p>
+                  <div className="flex justify-end gap-2 mt-6">
+                    <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
+                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50">Add download</button>
+                  </div>
+                </div>
+              )}
+            </Modal>
+          </ModalTrigger>
+        </div>
       </header>
 
-      <div className="px-6 py-4 flex gap-2">
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addDownload()}
-          placeholder="Paste download URL..."
-          className="flex-1 bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
-        />
-        <button onClick={addDownload} className="bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-5 rounded-lg">
-          Add
-        </button>
-      </div>
-      <p className="px-6 pb-3 text-xs text-zinc-600">Saving to {dir}</p>
 
       <main className="px-6 py-4 space-y-3 flex-1 overflow-y-auto">
         {visible.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 hidden dark:block" />
             <h3 className="text-base font-semibold mb-1">No downloads yet</h3>
-            <p className="text-sm text-zinc-500 max-w-xs">Paste a URL above and R-IDM will fetch it with segmented, resumable downloads.</p>
+            <p className="text-sm text-zinc-500 max-w-xs">Click New download and R-IDM will fetch it with segmented, resumable downloads.</p>
           </div>
         )}
         {visible.map((d, index) => {
