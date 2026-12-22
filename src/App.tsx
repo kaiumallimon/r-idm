@@ -6,6 +6,7 @@ import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
+import { AlertDialog, ModalTrigger } from "@/components/base/modal/modal";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
@@ -229,7 +230,16 @@ export default function App() {
                           <button onClick={() => openPath(`${dir}/${d.filename}`)} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Open</button>
                         )}
                         <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-xs mr-3">Remove</button>
-                        <button onClick={() => remove(d, true)} className="text-red-500/80 hover:text-red-400 text-xs">Delete</button>
+                        <ModalTrigger>
+                          <button className="text-red-500/80 hover:text-red-400 text-xs">Delete</button>
+                          <AlertDialog
+                            title="Delete this file?"
+                            description={`${d.filename} will be permanently deleted from disk. This cannot be undone.`}
+                            confirmLabel="Delete file"
+                            pendingLabel="Deleting..."
+                            onConfirm={() => remove(d, true)}
+                          />
+                        </ModalTrigger>
                       </td>
                     </tr>
                   );
@@ -274,7 +284,16 @@ export default function App() {
                   </>
                 )}
                 <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
-                <button onClick={() => remove(d, true)} className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5">Delete file</button>
+                <ModalTrigger>
+                  <button className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5">Delete file</button>
+                  <AlertDialog
+                    title="Delete this file?"
+                    description={`${d.filename} will be permanently deleted from disk. This cannot be undone.`}
+                    confirmLabel="Delete file"
+                    pendingLabel="Deleting..."
+                    onConfirm={() => remove(d, true)}
+                  />
+                </ModalTrigger>
               </div>
             </div>
           );
