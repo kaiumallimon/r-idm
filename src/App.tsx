@@ -384,6 +384,9 @@ export default function App() {
                 className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"}`}>
                 <Icon className="size-4 shrink-0" />
                 {c}
+                {downloads.filter((d) => inCategory(d, c)).length > 0 && (
+                  <span className="ml-auto text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">{downloads.filter((d) => inCategory(d, c)).length}</span>
+                )}
               </button>
             );
           })}
