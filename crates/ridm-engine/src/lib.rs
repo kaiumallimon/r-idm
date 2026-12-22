@@ -246,10 +246,11 @@ pub async fn throttle(bytes: u64) {
     let wait = {
         let mut g = LIMITER.lock().unwrap();
         let now = std::time::Instant::now();
-        let (start, used) = g.get_or_insert((now, 0));
-        if now.duration_since(*start).as_secs() >= 1 { *start = now; *used = 0; }
-        *used += bytes;
-        if *used > limit { std::time::Duration::from_millis(((*used - limit) * 1000 / limit).min(1000)) } else { std::time::Duration::ZERO }
+        let (next_free, _) = g.get_or_insert((now, 0));
+        let base = if *next_free > now { *next_free } else { now };
+        let cost = std::time::Duration::from_micros(bytes * 1_000_000 / limit);
+        *next_free = base + cost;
+        base.duration_since(now)
     };
     if !wait.is_zero() { tokio::time::sleep(wait).await; }
 }
