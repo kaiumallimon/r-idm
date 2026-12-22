@@ -169,7 +169,7 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
   };
   const [Icon, cls] = conf[cat ?? ""] ?? [RiFileLine, "bg-zinc-500/15 text-zinc-500"];
   return (
-    <div className={`relative size-11 shrink-0 rounded-xl flex items-center justify-center ${cls}`}>
+    <div className={`relative size-11 shrink-0 rounded-full flex items-center justify-center ${cls}`}>
       <Icon className="size-5" />
       {completed && <span className="absolute -bottom-1 -right-1 size-4 rounded-full bg-emerald-500 text-white flex items-center justify-center animate-[ridm-pop_.3s_ease]"><RiCheckLine className="size-3" /></span>}
     </div>
