@@ -359,23 +359,25 @@ export default function App() {
         )}
         {view.has("table") && visible.length > 0 && (
           <div className="overflow-x-auto bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm table-fixed">
               <thead>
                 <tr className="text-left text-xs text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
+                  <th className="px-4 py-3 font-medium w-12">#</th>
                   <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Size</th>
+                  <th className="px-4 py-3 font-medium w-24">Size</th>
                   <th className="px-4 py-3 font-medium w-48">Progress</th>
-                  <th className="px-4 py-3 font-medium">Speed</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Actions</th>
+                  <th className="px-4 py-3 font-medium w-36">Speed</th>
+                  <th className="px-4 py-3 font-medium w-28">Status</th>
+                  <th className="px-4 py-3 font-medium w-36">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map((d) => {
+                {visible.map((d, i) => {
                   const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
                   return (
                     <tr key={d.id} className="border-b border-zinc-200 dark:border-zinc-800/60 last:border-0">
-                      <td className="px-4 py-3 max-w-[260px] truncate" title={d.filename}>{d.filename}</td>
+                      <td className="px-4 py-3 text-zinc-400">{i + 1}</td>
+                      <td className="px-4 py-3 truncate" title={d.filename}>{d.filename}</td>
                       <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
                       <td className="px-4 py-3">
                         {d.segments.length > 1 ? (
