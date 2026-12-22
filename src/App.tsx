@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
+import { Dropdown, DropdownItem, DropdownPopover, DropdownTrigger } from "@/components/base/dropdown/dropdown";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Modal, ModalTrigger } from "@/components/base/modal/modal";
@@ -11,7 +12,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -104,6 +105,29 @@ function SpeedGraph({ history, pct, status, speed }: { history: number[]; pct: n
       <span className="absolute left-3 top-2 text-sm font-bold text-zinc-900 dark:text-white">{status === "downloading" ? `${fmt(Math.round(speed))}/s` : status}</span>
       <span className="absolute right-3 top-2 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
     </div>
+  );
+}
+
+function RowMenu({ onOpenFolder, onDelete, showFolder }: { onOpenFolder: () => void; onDelete: () => void; showFolder: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dropdown isOpen={open} onOpenChange={setOpen}>
+      <DropdownTrigger aria-label="More actions" className="flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white">
+        <RiMore2Line className="size-5" />
+      </DropdownTrigger>
+      <DropdownPopover aria-label="Download actions" className="w-48 p-1.5">
+        {showFolder && (
+          <DropdownItem onSelect={() => { setOpen(false); onOpenFolder(); }} className="px-2 py-1.5">
+            <RiFolderOpenLine className="size-4 shrink-0" />
+            <span className="text-sm">Open folder</span>
+          </DropdownItem>
+        )}
+        <DropdownItem onSelect={() => { setOpen(false); onDelete(); }} className="px-2 py-1.5 text-red-500">
+          <RiDeleteBinLine className="size-4 shrink-0" />
+          <span className="text-sm">Delete</span>
+        </DropdownItem>
+      </DropdownPopover>
+    </Dropdown>
   );
 }
 
@@ -281,7 +305,7 @@ export default function App() {
             const Icon = {
               All: RiAppsLine, Downloading: RiDownloadLine, Completed: RiCheckLine,
               Video: RiFilmLine, Music: RiMusicLine, Documents: RiFileTextLine,
-              Programs: RiWindowLine, Compressed: RiArchiveLine, Others: RiMoreLine,
+              Programs: RiWindowLine, Compressed: RiArchiveLine, Others: RiMoreLine, RiMore2Line,
             }[c] ?? RiAppsLine;
             return (
               <button key={c} onClick={() => setCategory(c)}
@@ -472,10 +496,7 @@ export default function App() {
                         {d.status === "downloading" && (
                           <button onClick={() => pause(d)} title="Pause" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiPauseLine className="size-4" /></button>
                         )}
-                        {d.status === "completed" && (
-                          <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} title="Open folder" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiFolderOpenLine className="size-4" /></button>
-                        )}
-                        <button onClick={() => { setDeleting(d); setDeleteSource(false); }} title="Delete" className="text-red-500/80 hover:text-red-400 align-middle"><RiDeleteBinLine className="size-4" /></button>
+                        <RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} />
                       </td>
                     </tr>
                   );
@@ -513,12 +534,7 @@ export default function App() {
                 {d.status === "downloading" && (
                   <button onClick={() => pause(d)} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5"><RiPauseLine className="size-4" />Pause</button>
                 )}
-                {d.status === "completed" && (
-                  <>
-                    <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
-                  </>
-                )}
-                <button onClick={() => { setDeleting(d); setDeleteSource(false); }} className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5 inline-flex items-center gap-1.5"><RiDeleteBinLine className="size-4" />Delete</button>
+                <div className="ml-auto"><RowMenu showFolder={d.status === "completed"} onOpenFolder={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} onDelete={() => { setDeleting(d); setDeleteSource(false); }} /></div>
               </div>
             </div>
           );
