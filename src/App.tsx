@@ -476,27 +476,44 @@ export default function App() {
             <button className="flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg shrink-0"><RiAddLine className="size-4" />New download</button>
             <Modal size="md">
               {({ close }) => (
-                <div>
-                  <div className="flex items-center justify-between mb-5">
-                    <div className="flex items-center gap-2.5">
-                      <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-8 rounded-lg dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-8 rounded-lg hidden dark:block" />
-                      <h3 className="text-base font-semibold">New download</h3>
+                <div className="-m-2">
+                  <div className="flex items-start justify-between px-6 pt-6 pb-5 border-b border-zinc-200 dark:border-zinc-800">
+                    <div className="flex items-center gap-3">
+                      <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-11 rounded-xl dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-11 rounded-xl hidden dark:block" />
+                      <div>
+                        <h3 className="text-base font-semibold leading-tight">New download</h3>
+                        <p className="text-xs text-zinc-500 mt-0.5">Segmented, resumable, fast.</p>
+                      </div>
                     </div>
                     <button onClick={close} aria-label="Close" className="size-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center">×</button>
                   </div>
-                  <label className="text-xs font-medium text-zinc-500">Download URL</label>
-                  <input
-                    autoFocus
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
-                    placeholder="Paste download URL..."
-                    className="mt-1.5 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
-                  />
-                  <p className="text-xs text-zinc-500 mt-3">Saving to {dir} · {segments} segments</p>
-                  <div className="flex justify-end gap-2 mt-6">
-                    <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50">Add download</button>
+                  <div className="px-6 py-5">
+                    <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Download URL</label>
+                    <div className="relative mt-2">
+                      <RiLinksLine className="size-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        autoFocus
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
+                        placeholder="https://example.com/file.zip"
+                        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+                      />
+                    </div>
+                    <div className="mt-4 grid grid-cols-2 gap-3">
+                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3 min-w-0">
+                        <p className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5"><RiFolderLine className="size-3.5" />Saving to</p>
+                        <p className="text-xs font-medium mt-1 truncate" title={dir}>{dir}</p>
+                      </div>
+                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
+                        <p className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5"><RiDownloadLine className="size-3.5" />Segments</p>
+                        <p className="text-xs font-medium mt-1">{segments} parallel connections</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 rounded-b-3xl">
+                    <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
+                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />Add download</button>
                   </div>
                 </div>
               )}
