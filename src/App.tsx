@@ -194,11 +194,11 @@ export default function App() {
     All: [],
     Downloading: [],
     Completed: [],
-    Video: ["mp4", "mkv", "avi", "mov", "webm"],
+    Video: ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "ts"],
     Music: ["mp3", "flac", "wav", "m4a", "ogg"],
     Documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"],
-    Programs: ["exe", "msi", "dmg", "deb", "AppImage", "apk"],
-    Compressed: ["zip", "rar", "7z", "tar", "gz"],
+    Programs: ["exe", "msi", "dmg", "deb", "rpm", "AppImage", "apk", "iso", "img"],
+    Compressed: ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst"],
   };
   const visible = downloads.filter((d) => {
     if (category === "All") return true;
