@@ -238,6 +238,22 @@ struct ResumeState {
     done: Vec<u64>, // bytes completed per segment
 }
 
+pub static SPEED_LIMIT_BPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static LIMITER: std::sync::Mutex<Option<(std::time::Instant, u64)>> = std::sync::Mutex::new(None);
+pub async fn throttle(bytes: u64) {
+    let limit = SPEED_LIMIT_BPS.load(std::sync::atomic::Ordering::Relaxed);
+    if limit == 0 { return; }
+    let wait = {
+        let mut g = LIMITER.lock().unwrap();
+        let now = std::time::Instant::now();
+        let (start, used) = g.get_or_insert((now, 0));
+        if now.duration_since(*start).as_secs() >= 1 { *start = now; *used = 0; }
+        *used += bytes;
+        if *used > limit { std::time::Duration::from_millis(((*used - limit) * 1000 / limit).min(1000)) } else { std::time::Duration::ZERO }
+    };
+    if !wait.is_zero() { tokio::time::sleep(wait).await; }
+}
+
 pub async fn download_resumable_control<F>(
     url: &str,
     dest: &Path,
@@ -335,6 +351,7 @@ where
                 let chunk = chunk?;
                 file.write_all(&chunk).await?;
                 done[i as usize].fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                throttle(chunk.len() as u64).await;
                 since_save += chunk.len() as u64;
                 if since_save >= 512 * 1024 {
                     since_save = 0;

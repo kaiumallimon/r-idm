@@ -85,6 +85,11 @@ async fn start_download(
 }
 
 #[tauri::command]
+fn set_speed_limit(kbps: u64) {
+    ridm_engine::SPEED_LIMIT_BPS.store(kbps * 1024, Ordering::Relaxed);
+}
+
+#[tauri::command]
 fn pause_download(controls: tauri::State<'_, Controls>, id: String) {
     if let Some(flag) = controls.0.lock().unwrap().get(&id) {
         flag.store(true, Ordering::Relaxed);
@@ -189,6 +194,7 @@ pub fn run() {
             probe_url,
             start_download,
             pause_download,
+            set_speed_limit,
             delete_download,
             check_file,
             replace_file,

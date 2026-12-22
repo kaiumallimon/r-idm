@@ -179,6 +179,8 @@ export default function App() {
   const [category, setCategory] = useState("All");
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
   const [settingsPage, setSettingsPage] = useState("General");
+  const [speedLimit, setSpeedLimit] = useState(() => Number(localStorage.getItem("ridm-speed-limit") ?? 0));
+  useEffect(() => { invoke("set_speed_limit", { kbps: speedLimit }).catch(() => {}); }, [speedLimit]);
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
   const [duplicate, setDuplicate] = useState<Download | null>(null);
   const [deleting, setDeleting] = useState<Download | null>(null);
@@ -385,6 +387,17 @@ export default function App() {
                           <Select size="sm" aria-label="Max concurrent downloads" selectedKey={String(maxConcurrent)} onSelectionChange={(key) => { setMaxConcurrent(Number(key)); localStorage.setItem("ridm-max-concurrent", String(key)); }} className="w-[90px] shrink-0">
                             {[1, 2, 3, 4, 5, 10].map((n) => (
                               <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
+                            ))}
+                          </Select>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium">Speed limit</p>
+                            <p className="text-xs text-zinc-500 mt-0.5">Cap total download speed across all downloads.</p>
+                          </div>
+                          <Select size="sm" aria-label="Speed limit" selectedKey={String(speedLimit)} onSelectionChange={(key) => { setSpeedLimit(Number(key)); localStorage.setItem("ridm-speed-limit", String(key)); }} className="w-[130px] shrink-0">
+                            {[[0, "Unlimited"], [512, "512 KB/s"], [1024, "1 MB/s"], [2048, "2 MB/s"], [5120, "5 MB/s"], [10240, "10 MB/s"]].map(([n, label]) => (
+                              <SelectItem key={n} id={String(n)} textValue={String(label)}>{label}</SelectItem>
                             ))}
                           </Select>
                         </div>
