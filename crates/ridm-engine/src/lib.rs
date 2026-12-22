@@ -337,8 +337,18 @@ where
         .filter(|&i| pieces[i] == 1)
         .map(|i| { let (s, e) = piece_range(i); e - s + 1 })
         .sum();
+    // Spread work across the whole file like IDM: pieces are queued
+    // round-robin across `workers` regions, so the first pieces each
+    // worker pulls come from different parts of the file and every
+    // region fills concurrently. Fast workers still steal later pieces.
+    let mut ordered: Vec<usize> = (0..piece_count).filter(|&i| pieces[i] == 0).collect();
+    ordered.sort_by_key(|&i| {
+        let region = (i * workers / piece_count.max(1)).min(workers - 1);
+        let region_start = region * piece_count / workers;
+        (i - region_start, region)
+    });
     let queue = std::sync::Arc::new(std::sync::Mutex::new(
-        (0..piece_count).filter(|&i| pieces[i] == 0).collect::<std::collections::VecDeque<_>>(),
+        ordered.into_iter().collect::<std::collections::VecDeque<_>>(),
     ));
     let pieces = std::sync::Arc::new(std::sync::Mutex::new(pieces));
     let completed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(completed_bytes));
