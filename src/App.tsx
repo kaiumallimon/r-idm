@@ -5,6 +5,7 @@ import { openPath } from "@tauri-apps/plugin-opener";
 import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
@@ -35,6 +36,7 @@ export default function App() {
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
+  const [view, setView] = useState<Set<string>>(new Set(["list"]));
   const downloadsRef = useRef<Download[]>([]);
   downloadsRef.current = downloads;
 
@@ -136,6 +138,11 @@ export default function App() {
       <div className="flex-1 min-w-0">
       <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">{category}</h2>
+        <div className="flex items-center gap-4">
+        <SegmentedControl selectedKeys={view} onSelectionChange={(keys) => keys.size > 0 && setView(new Set(keys as Set<string>))} aria-label="View">
+          <SegmentedControlItem id="list">List</SegmentedControlItem>
+          <SegmentedControlItem id="table">Table</SegmentedControlItem>
+        </SegmentedControl>
         <div className="flex items-center gap-2">
           <span className="text-xs text-zinc-400">Segments</span>
           <Select aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => setSegments(Number(key))} className="w-[90px]">
@@ -143,6 +150,7 @@ export default function App() {
               <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
             ))}
           </Select>
+        </div>
         </div>
       </header>
 
@@ -167,7 +175,53 @@ export default function App() {
             <p className="text-sm">No downloads yet. Paste a URL above to start.</p>
           </div>
         )}
-        {visible.map((d) => {
+        {view.has("table") && visible.length > 0 && (
+          <div className="overflow-x-auto bg-zinc-900 border border-zinc-800 rounded-xl">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-zinc-500 border-b border-zinc-800">
+                  <th className="px-4 py-3 font-medium">Name</th>
+                  <th className="px-4 py-3 font-medium">Size</th>
+                  <th className="px-4 py-3 font-medium w-48">Progress</th>
+                  <th className="px-4 py-3 font-medium">Speed</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((d) => {
+                  const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
+                  return (
+                    <tr key={d.id} className="border-b border-zinc-800/60 last:border-0">
+                      <td className="px-4 py-3 max-w-[260px] truncate" title={d.filename}>{d.filename}</td>
+                      <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
+                      <td className="px-4 py-3">
+                        <ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} />
+                        <span className="text-xs text-zinc-500">{pct.toFixed(1)}%</span>
+                      </td>
+                      <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s` : "-"}</td>
+                      <td className="px-4 py-3"><Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip></td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
+                          <button onClick={() => start(d)} className="text-emerald-400 hover:text-emerald-300 text-xs font-medium mr-3">{d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"}</button>
+                        )}
+                        {d.status === "downloading" && (
+                          <button onClick={() => pause(d)} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Pause</button>
+                        )}
+                        {d.status === "completed" && (
+                          <button onClick={() => openPath(`${dir}/${d.filename}`)} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Open</button>
+                        )}
+                        <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-xs mr-3">Remove</button>
+                        <button onClick={() => remove(d, true)} className="text-red-500/80 hover:text-red-400 text-xs">Delete</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {view.has("list") && visible.map((d) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? Math.round((d.size - d.downloaded) / d.speed) : null;
           return (
