@@ -11,7 +11,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiCloseLine, RiDeleteBinLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -395,17 +395,17 @@ export default function App() {
                       <td className="px-4 py-3"><Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip></td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
-                          <button onClick={() => start(d)} className="text-emerald-400 hover:text-emerald-300 text-xs font-medium mr-3">{d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"}</button>
+                          <button onClick={() => start(d)} title={d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"} className="text-emerald-500 hover:text-emerald-400 mr-2 align-middle"><RiPlayLine className="size-4" /></button>
                         )}
                         {d.status === "downloading" && (
-                          <button onClick={() => pause(d)} className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white text-xs font-medium mr-3">Pause</button>
+                          <button onClick={() => pause(d)} title="Pause" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiPauseLine className="size-4" /></button>
                         )}
                         {d.status === "completed" && (
-                          <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white text-xs font-medium mr-3">Open</button>
+                          <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} title="Open file" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiFolderOpenLine className="size-4" /></button>
                         )}
-                        <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 text-xs mr-3">Remove</button>
+                        <button onClick={() => remove(d, false)} title="Remove from list" className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 mr-2 align-middle"><RiCloseLine className="size-4" /></button>
                         <ModalTrigger>
-                          <button className="text-red-500/80 hover:text-red-400 text-xs">Delete</button>
+                          <button title="Delete file" className="text-red-500/80 hover:text-red-400 align-middle"><RiDeleteBinLine className="size-4" /></button>
                           <AlertDialog
                             title="Delete this file?"
                             description={`${d.filename} will be permanently deleted from disk. This cannot be undone.`}
