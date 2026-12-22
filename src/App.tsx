@@ -28,6 +28,7 @@ interface Download {
   error?: string;
   speed: number;
   scheduledAt?: number;
+  completedAt?: number;
   segments: [number, number][];
   tempOverwrite?: boolean;
   cookie?: string;
@@ -277,7 +278,7 @@ export default function App() {
                 invoke("replace_file", { from: `${categoryDir(dirRef.current, d.filename)}/${d.filename}.ridm-part`, to: `${categoryDir(dirRef.current, d.filename)}/${d.filename}` }).catch((e) => alert(String(e)));
               }
               void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
-              return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false };
+              return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now() };
             }
             if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
             if (status === "paused") return { ...d, status: "paused", speed: 0 };
@@ -605,12 +606,46 @@ export default function App() {
         {visible.map((d, index) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
+          if (d.status === "completed") {
+            const ext = (d.filename.split(".").pop() ?? "").toLowerCase();
+            const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].map((e) => e.toLowerCase()).includes(ext)) ?? "Others";
+            let host = "";
+            try { host = new URL(d.url).hostname; } catch { /* ignore */ }
+            const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)));
+            return (
+              <div key={d.id} onClick={openFolder} title="Open folder"
+                className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex items-center gap-3 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 animate-[ridm-in_.25s_ease]">
+                <FileIcon filename={d.filename} completed />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-[15px] truncate">{d.filename}</p>
+                  <p className="text-xs text-zinc-500 truncate mt-0.5">
+                    {fmt(d.size)} · {cat}{host ? ` · ${host}` : ""}{d.completedAt ? ` · ${new Date(d.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}
+                  </p>
+                </div>
+                <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-emerald-500 shrink-0"><RiCheckLine className="size-4" />Completed</span>
+                <button onClick={(e) => { e.stopPropagation(); openFolder(); }}
+                  className="shrink-0 inline-flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700">
+                  <RiFolderOpenLine className="size-4" />Open folder
+                </button>
+                <div onClick={(e) => e.stopPropagation()}>
+                  <RowMenu showFolder
+                    onOpenFolder={openFolder}
+                    onDelete={() => { setDeleting(d); setDeleteSource(false); }}
+                    onCopyUrl={() => navigator.clipboard.writeText(d.url)}
+                    onCopyPath={() => navigator.clipboard.writeText(`${categoryDir(dir, d.filename)}/${d.filename}`)}
+                    onRename={() => { setRenaming(d); setRenameText(d.filename); }}
+                    onRedownload={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, downloaded: 0, segments: [], status: "queued" as Status } : x)); }}
+                    onProperties={() => setPropsFor(d)} />
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={d.id} className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 animate-[ridm-in_.25s_ease]">
               <span aria-hidden className="pointer-events-none select-none absolute -top-4 right-3 text-7xl font-black leading-none text-zinc-900/[0.06] dark:text-white/[0.06]">{index + 1}</span>
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <FileIcon filename={d.filename} completed={d.status === "completed"} />
+                  <FileIcon filename={d.filename} completed={false} />
                   <div className="min-w-0">
                     <p className="relative font-bold text-base truncate">{d.filename}</p>
                     <p className="text-xs text-zinc-500 truncate">{d.url}</p>
@@ -620,11 +655,10 @@ export default function App() {
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     {d.status === "downloading" && <button title="Pause" onClick={() => pause(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPauseLine className="size-4" /></button>}
                     {(d.status === "paused" || d.status === "ready" || d.status === "failed" || d.status === "scheduled") && <button title={d.status === "paused" ? "Resume" : "Start"} onClick={() => start(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPlayLine className="size-4" /></button>}
-                    {d.status === "completed" && <button title="Open folder" onClick={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiFolderOpenLine className="size-4" /></button>}
                     <button title="Delete" onClick={() => { setDeleting(d); setDeleteSource(false); }} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-red-500/10 hover:text-red-500"><RiDeleteBinLine className="size-4" /></button>
                   </div>
-                  <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
-                  <RowMenu showFolder={d.status === "completed"}
+                  <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
+                  <RowMenu showFolder={false}
                     onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(String(e)))}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
@@ -641,9 +675,9 @@ export default function App() {
                   <button onClick={() => start(d)} className="shrink-0 font-semibold bg-red-500 text-white px-3 py-1 rounded-lg hover:opacity-90">Retry</button>
                 </div>
               )}
-              {d.status !== "completed" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />}
+              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
-                <span>{d.status === "completed" ? fmt(d.size) : <><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}</>}</span>
+                <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}</span>
                 <span>
                   {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
