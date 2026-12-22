@@ -244,8 +244,14 @@ where
 struct ResumeState {
     url: String,
     total: u64,
-    segments: u64,
-    done: Vec<u64>, // bytes completed per segment
+    #[serde(default)]
+    segments: u64, // legacy fixed-segment state
+    #[serde(default)]
+    done: Vec<u64>, // legacy bytes completed per segment
+    #[serde(default)]
+    piece_size: u64,
+    #[serde(default)]
+    pieces: Vec<u8>, // 1 = piece fully downloaded
 }
 
 pub static SPEED_LIMIT_BPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -265,6 +271,11 @@ pub async fn throttle(bytes: u64) {
     if !wait.is_zero() { tokio::time::sleep(wait).await; }
 }
 
+/// Dynamic segmentation (IDM-style): the file is split into many small
+/// pieces and `segments` workers pull the next piece from a shared queue
+/// whenever they finish one. A fast connection therefore downloads more
+/// pieces than a slow one, and no single slow segment can hold the whole
+/// file at 99%. Resume state is a per-piece bitmap in `.ridm/`.
 pub async fn download_resumable_control<F>(
     url: &str,
     dest: &Path,
@@ -281,121 +292,187 @@ where
         Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
         _ => return download_single(url, dest, &headers, on_progress).await,
     };
-    let segments = segments.min(32) as u64;
-    let part = total / segments;
+    let workers = segments.min(32) as usize;
+    // ~16 pieces per worker, clamped so pieces stay between 256 KiB and 4 MiB.
+    let piece_size = (total / (workers as u64 * 16)).clamp(256 * 1024, 4 * 1024 * 1024);
+    let piece_count = total.div_ceil(piece_size) as usize;
+    let piece_range = move |i: usize| -> (u64, u64) {
+        let start = i as u64 * piece_size;
+        (start, (start + piece_size).min(total) - 1)
+    };
     let state_dir = dest.parent().map(|p| p.join(".ridm")).unwrap_or_else(|| std::path::PathBuf::from(".ridm"));
     let _ = std::fs::create_dir_all(&state_dir);
     let state_path = state_dir.join(format!(
         "{}.ridm.json",
         dest.file_name().and_then(|n| n.to_str()).unwrap_or("download")
     ));
-    let mut done = vec![0u64; segments as usize];
-    if let Ok(text) = std::fs::read_to_string(&state_path) {
-        if let Ok(saved) = serde_json::from_str::<ResumeState>(&text) {
-            if saved.url == url && saved.total == total && saved.segments == segments && dest.exists() {
-                done = saved.done;
+    let mut pieces = vec![0u8; piece_count];
+    if dest.exists() {
+        if let Ok(text) = std::fs::read_to_string(&state_path) {
+            if let Ok(saved) = serde_json::from_str::<ResumeState>(&text) {
+                if saved.url == url && saved.total == total {
+                    if saved.piece_size == piece_size && saved.pieces.len() == piece_count {
+                        pieces = saved.pieces;
+                    } else if saved.segments > 0 && saved.done.len() == saved.segments as usize {
+                        // Convert legacy fixed-segment progress: a piece counts
+                        // only when a legacy segment fully covers it.
+                        let part = total / saved.segments;
+                        for i in 0..piece_count {
+                            let (s, e) = piece_range(i);
+                            let seg = (s / part.max(1)).min(saved.segments - 1) as usize;
+                            let seg_start = seg as u64 * part;
+                            if e < seg_start + saved.done[seg] {
+                                pieces[i] = 1;
+                            }
+                        }
+                    }
+                }
             }
         }
-    }
-    if !dest.exists() {
+    } else {
         let file = std::fs::File::create(dest)?;
         file.set_len(total)?;
-        done = vec![0u64; segments as usize];
     }
-    let done = std::sync::Arc::new(
-        done.into_iter()
-            .map(|d| std::sync::atomic::AtomicU64::new(d))
-            .collect::<Vec<_>>(),
+    let completed_bytes: u64 = (0..piece_count)
+        .filter(|&i| pieces[i] == 1)
+        .map(|i| { let (s, e) = piece_range(i); e - s + 1 })
+        .sum();
+    let queue = std::sync::Arc::new(std::sync::Mutex::new(
+        (0..piece_count).filter(|&i| pieces[i] == 0).collect::<std::collections::VecDeque<_>>(),
+    ));
+    let pieces = std::sync::Arc::new(std::sync::Mutex::new(pieces));
+    let completed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(completed_bytes));
+    let partials = std::sync::Arc::new(
+        (0..workers).map(|_| std::sync::atomic::AtomicU64::new(0)).collect::<Vec<_>>(),
     );
     let on_progress = std::sync::Arc::new(on_progress);
     let client = client_with(&headers, 15)?;
-    let mut handles = Vec::new();
-    for i in 0..segments {
-        let seg_start = i * part;
-        let seg_end = if i == segments - 1 { total - 1 } else { (i + 1) * part - 1 };
-        let already = done[i as usize].load(std::sync::atomic::Ordering::Relaxed);
-        if seg_start + already > seg_end {
-            continue;
+
+    let save_state = {
+        let pieces = pieces.clone();
+        let state_path = state_path.clone();
+        let url = url.to_string();
+        move || {
+            let snapshot = ResumeState {
+                url: url.clone(),
+                total,
+                segments: 0,
+                done: Vec::new(),
+                piece_size,
+                pieces: pieces.lock().unwrap().clone(),
+            };
+            let tmp = state_path.with_extension("tmp");
+            if std::fs::write(&tmp, serde_json::to_string(&snapshot).unwrap_or_default()).is_ok() {
+                let _ = std::fs::rename(&tmp, &state_path);
+            }
         }
+    };
+    let save_state = std::sync::Arc::new(save_state);
+
+    let mut handles = Vec::new();
+    for worker in 0..workers {
         let url = url.to_string();
         let dest = dest.to_path_buf();
-        let state_path = state_path.clone();
         let client = client.clone();
-        let done = done.clone();
+        let queue = queue.clone();
+        let pieces = pieces.clone();
+        let completed = completed.clone();
+        let partials = partials.clone();
         let on_progress = on_progress.clone();
         let pause_flag = pause_flag.clone();
+        let save_state = save_state.clone();
         handles.push(tokio::spawn(async move {
-          let mut attempt = 0u32;
-          loop {
-            let already = done[i as usize].load(std::sync::atomic::Ordering::Relaxed);
-            if seg_start + already > seg_end { break Ok::<(), Box<dyn std::error::Error + Send + Sync>>(()); }
-            let start = seg_start + already;
-            let result: Result<(), Box<dyn std::error::Error + Send + Sync>> = async {
-            let resp = client
-                .get(&url)
-                .header(reqwest::header::RANGE, format!("bytes={start}-{seg_end}"))
-                .send()
-                .await?
-                .error_for_status()?;
-            if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-                return Err::<(), Box<dyn std::error::Error + Send + Sync>>(
-                    "server ignored Range request".into(),
-                );
-            }
-            let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
-            tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
-            let mut stream = resp.bytes_stream();
-            let mut since_save = 0u64;
-            while let Some(chunk) = stream.next().await {
+            loop {
                 if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
-                    file.flush().await?;
-                    let snapshot = ResumeState {
-                        url: url.clone(),
-                        total,
-                        segments,
-                        done: done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).collect(),
-                    };
-                    let _ = std::fs::write(&state_path, serde_json::to_string(&snapshot).unwrap_or_default());
                     return Err::<(), Box<dyn std::error::Error + Send + Sync>>("paused".into());
                 }
-                let chunk = chunk?;
-                file.write_all(&chunk).await?;
-                done[i as usize].fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed);
-                throttle(chunk.len() as u64).await;
-                since_save += chunk.len() as u64;
-                if since_save >= 512 * 1024 {
-                    since_save = 0;
-                    file.flush().await?;
-                    let snapshot = ResumeState {
-                        url: url.clone(),
-                        total,
-                        segments,
-                        done: done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).collect(),
-                    };
-                    let _ = std::fs::write(&state_path, serde_json::to_string(&snapshot).unwrap_or_default());
+                let piece = { queue.lock().unwrap().pop_front() };
+                let Some(piece) = piece else { return Ok(()); };
+                let (start, end) = piece_range(piece);
+                let len = end - start + 1;
+                let mut attempt = 0u32;
+                loop {
+                    partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
+                    let result: Result<(), Box<dyn std::error::Error + Send + Sync>> = async {
+                        let resp = client
+                            .get(&url)
+                            .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
+                            .send()
+                            .await?
+                            .error_for_status()?;
+                        if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+                            return Err("server ignored Range request".into());
+                        }
+                        let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
+                        tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
+                        let mut stream = resp.bytes_stream();
+                        let mut got = 0u64;
+                        while let Some(chunk) = stream.next().await {
+                            if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                                file.flush().await?;
+                                return Err("paused".into());
+                            }
+                            let chunk = chunk?;
+                            let take = (len - got).min(chunk.len() as u64) as usize;
+                            file.write_all(&chunk[..take]).await?;
+                            got += take as u64;
+                            partials[worker].store(got, std::sync::atomic::Ordering::Relaxed);
+                            throttle(take as u64).await;
+                            let downloaded = completed.load(std::sync::atomic::Ordering::Relaxed)
+                                + partials.iter().map(|p| p.load(std::sync::atomic::Ordering::Relaxed)).sum::<u64>();
+                            // UI strip: aggregate pieces into `workers` buckets.
+                            let snapshot: Vec<(u64, u64)> = {
+                                let pieces = pieces.lock().unwrap();
+                                (0..workers)
+                                    .map(|b| {
+                                        let bs = total * b as u64 / workers as u64;
+                                        let be = total * (b as u64 + 1) / workers as u64;
+                                        let done: u64 = (0..piece_count)
+                                            .filter(|&i| pieces[i] == 1)
+                                            .map(|i| {
+                                                let (s, e) = piece_range(i);
+                                                let overlap_start = s.max(bs);
+                                                let overlap_end = (e + 1).min(be);
+                                                overlap_end.saturating_sub(overlap_start)
+                                            })
+                                            .sum();
+                                        (done, be - bs)
+                                    })
+                                    .collect()
+                            };
+                            on_progress(Progress { downloaded: downloaded.min(total), total: Some(total), segments: snapshot });
+                            if got >= len { break; }
+                        }
+                        file.flush().await?;
+                        if got < len {
+                            return Err("connection closed early".into());
+                        }
+                        Ok(())
+                    }.await;
+                    match result {
+                        Ok(()) => {
+                            pieces.lock().unwrap()[piece] = 1;
+                            completed.fetch_add(len, std::sync::atomic::Ordering::Relaxed);
+                            partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
+                            save_state();
+                            break;
+                        }
+                        Err(e) => {
+                            partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
+                            if e.to_string() == "paused" {
+                                save_state();
+                                return Err(e);
+                            }
+                            if attempt >= 5 {
+                                save_state();
+                                return Err(e);
+                            }
+                            attempt += 1;
+                            tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))).await;
+                        }
+                    }
                 }
-                let all: u64 = done.iter().map(|d| d.load(std::sync::atomic::Ordering::Relaxed)).sum();
-                let snapshot: Vec<(u64, u64)> = (0..segments)
-                    .map(|j| {
-                        let s = j * part;
-                        let e = if j == segments - 1 { total - 1 } else { s + part - 1 };
-                        (done[j as usize].load(std::sync::atomic::Ordering::Relaxed), e - s + 1)
-                    })
-                    .collect();
-                on_progress(Progress { downloaded: all, total: Some(total), segments: snapshot });
             }
-            file.flush().await?;
-            Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
-            }.await;
-            match result {
-                Ok(()) => break Ok(()),
-                Err(e) => {
-                    if e.to_string() == "paused" || attempt >= 5 { break Err(e); }
-                    attempt += 1;
-                    tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))).await;
-                }
-            }
-          }
         }));
     }
     for handle in handles {
