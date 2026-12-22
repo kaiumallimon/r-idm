@@ -11,7 +11,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiPaletteLine, RiFolderLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
@@ -229,9 +229,9 @@ export default function App() {
                           <p className="text-xs text-zinc-500 mt-0.5">Light, dark, or follow your system.</p>
                         </div>
                         <SegmentedControl selectedKeys={new Set([theme])} onSelectionChange={(keys) => keys.size > 0 && setTheme([...keys][0] as string)} aria-label="Theme">
-                          <SegmentedControlItem id="light">Light</SegmentedControlItem>
-                          <SegmentedControlItem id="dark">Dark</SegmentedControlItem>
-                          <SegmentedControlItem id="system">System</SegmentedControlItem>
+                          <SegmentedControlItem id="light"><RiSunLine className="size-4 mr-1.5 inline" />Light</SegmentedControlItem>
+                          <SegmentedControlItem id="dark"><RiMoonLine className="size-4 mr-1.5 inline" />Dark</SegmentedControlItem>
+                          <SegmentedControlItem id="system"><RiComputerLine className="size-4 mr-1.5 inline" />System</SegmentedControlItem>
                         </SegmentedControl>
                       </div>
                     )}
