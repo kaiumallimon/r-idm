@@ -14,7 +14,7 @@ import {
   RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine,
 } from "@remixicon/react";
 
-type Status = "probing" | "ready" | "downloading" | "paused" | "completed" | "failed";
+type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
 interface Download {
   id: string;
   url: string;
@@ -80,6 +80,7 @@ export default function App() {
   const [view, setView] = useState<Set<string>>(new Set(["list"]));
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
   const [settingsPage, setSettingsPage] = useState("General");
+  const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
   useEffect(() => {
     const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
@@ -149,9 +150,20 @@ export default function App() {
   }
 
   async function start(d: Download) {
+    const active = downloadsRef.current.filter((x) => x.status === "downloading").length;
+    if (active >= maxConcurrent) {
+      setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "queued" } : x));
+      return;
+    }
     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
     await invoke("start_download", { id: d.id, url: d.url, dest: `${dir}/${d.filename}`, segments });
   }
+
+  useEffect(() => {
+    const active = downloads.filter((d) => d.status === "downloading").length;
+    const next = downloads.find((d) => d.status === "queued");
+    if (next && active < maxConcurrent) start(next);
+  }, [downloads, maxConcurrent]);
 
   const categories: Record<string, string[]> = {
     All: [],
@@ -228,6 +240,17 @@ export default function App() {
                           </div>
                           <Select size="sm" aria-label="Default segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[90px] shrink-0">
                             {[1, 2, 4, 8, 16, 32].map((n) => (
+                              <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
+                            ))}
+                          </Select>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium">Max concurrent downloads</p>
+                            <p className="text-xs text-zinc-500 mt-0.5">Extra downloads wait in queue until a slot frees.</p>
+                          </div>
+                          <Select size="sm" aria-label="Max concurrent downloads" selectedKey={String(maxConcurrent)} onSelectionChange={(key) => { setMaxConcurrent(Number(key)); localStorage.setItem("ridm-max-concurrent", String(key)); }} className="w-[90px] shrink-0">
+                            {[1, 2, 3, 4, 5, 10].map((n) => (
                               <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
                             ))}
                           </Select>
