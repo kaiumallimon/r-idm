@@ -446,10 +446,10 @@ export default function App() {
                 <Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
               </div>
               {d.segments.length > 1 ? (
-                <div className="mt-3 flex gap-[2px]">
+                <div className="mt-3 flex gap-[3px]">
                   {d.segments.map(([done, len], i) => (
-                    <div key={i} className="h-2 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
-                      <div className="h-full bg-[var(--ridm-accent)] rounded-full transition-all" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
+                    <div key={i} className="h-2.5 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
+                      <div className={`h-full bg-[var(--ridm-accent)] rounded-full transition-all ${d.status === "downloading" ? "animate-pulse" : ""}`} style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
                     </div>
                   ))}
                 </div>
@@ -457,7 +457,7 @@ export default function App() {
                 <div className="mt-3"><ProgressBar aria-label={d.filename} value={d.status === "completed" ? 100 : pct} /></div>
               )}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
-                <span>{fmt(d.downloaded)} / {fmt(d.size)} · {pct.toFixed(1)}%{d.supportsRange ? " · segmented" : ""}</span>
+                <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} / {fmt(d.size)}{d.supportsRange ? " · segmented" : ""}</span>
                 <span>
                   {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
                   {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
