@@ -6,12 +6,12 @@ import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
-import { AlertDialog, Modal, ModalTrigger } from "@/components/base/modal/modal";
+import { Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiCloseLine, RiDeleteBinLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -83,6 +83,8 @@ export default function App() {
   const [settingsPage, setSettingsPage] = useState("General");
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
   const [duplicate, setDuplicate] = useState<Download | null>(null);
+  const [deleting, setDeleting] = useState<Download | null>(null);
+  const [deleteSource, setDeleteSource] = useState(false);
   const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
   const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
   useEffect(() => {
@@ -422,17 +424,7 @@ export default function App() {
                         {d.status === "completed" && (
                           <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} title="Open file" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white mr-2 align-middle"><RiFolderOpenLine className="size-4" /></button>
                         )}
-                        <button onClick={() => remove(d, false)} title="Remove from list" className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 mr-2 align-middle"><RiCloseLine className="size-4" /></button>
-                        <ModalTrigger>
-                          <button title="Delete file" className="text-red-500/80 hover:text-red-400 align-middle"><RiDeleteBinLine className="size-4" /></button>
-                          <AlertDialog
-                            title="Delete this file?"
-                            description={`${d.filename} will be permanently deleted from disk. This cannot be undone.`}
-                            confirmLabel="Delete file"
-                            pendingLabel="Deleting..."
-                            onConfirm={() => remove(d, true)}
-                          />
-                        </ModalTrigger>
+                        <button onClick={() => { setDeleting(d); setDeleteSource(false); }} title="Delete" className="text-red-500/80 hover:text-red-400 align-middle"><RiDeleteBinLine className="size-4" /></button>
                       </td>
                     </tr>
                   );
@@ -486,22 +478,28 @@ export default function App() {
                     <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
                   </>
                 )}
-                <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 text-sm px-3 py-1.5 inline-flex items-center gap-1.5"><RiCloseLine className="size-4" />Remove</button>
-                <ModalTrigger>
-                  <button className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5 inline-flex items-center gap-1.5"><RiDeleteBinLine className="size-4" />Delete file</button>
-                  <AlertDialog
-                    title="Delete this file?"
-                    description={`${d.filename} will be permanently deleted from disk. This cannot be undone.`}
-                    confirmLabel="Delete file"
-                    pendingLabel="Deleting..."
-                    onConfirm={() => remove(d, true)}
-                  />
-                </ModalTrigger>
+                <button onClick={() => { setDeleting(d); setDeleteSource(false); }} className="text-red-500/80 hover:text-red-400 text-sm px-3 py-1.5 inline-flex items-center gap-1.5"><RiDeleteBinLine className="size-4" />Delete</button>
               </div>
             </div>
           );
         })}
       </main>
+      {deleting && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <h3 className="text-base font-semibold mb-1">Delete this download?</h3>
+            <p className="text-sm text-zinc-500 break-all mb-4">{deleting.filename} will be removed from the list.</p>
+            <label className="flex items-center gap-2.5 text-sm mb-5 cursor-pointer">
+              <input type="checkbox" checked={deleteSource} onChange={(e) => setDeleteSource(e.target.checked)} className="size-4 accent-red-500" />
+              Also delete the file from disk
+            </label>
+            <div className="flex gap-2 justify-end">
+              <Button variant="secondary" onClick={() => setDeleting(null)}>Cancel</Button>
+              <Button onClick={() => { remove(deleting, deleteSource); setDeleting(null); }}>Delete</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {duplicate && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
