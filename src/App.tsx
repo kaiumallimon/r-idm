@@ -11,7 +11,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "downloading" | "paused" | "completed" | "failed";
@@ -199,12 +199,16 @@ export default function App() {
     Documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"],
     Programs: ["exe", "msi", "dmg", "deb", "rpm", "AppImage", "apk", "iso", "img"],
     Compressed: ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst"],
+    Others: [],
   };
   const visible = downloads.filter((d) => {
     if (category === "All") return true;
     if (category === "Downloading") return d.status === "downloading" || d.status === "paused";
     if (category === "Completed") return d.status === "completed";
     const ext = d.filename.split(".").pop() ?? "";
+    if (category === "Others") {
+      return !["Video", "Music", "Documents", "Programs", "Compressed"].some((c) => categories[c].includes(ext));
+    }
     return categories[category].includes(ext);
   });
 
@@ -218,7 +222,7 @@ export default function App() {
             const Icon = {
               All: RiAppsLine, Downloading: RiDownloadLine, Completed: RiCheckLine,
               Video: RiFilmLine, Music: RiMusicLine, Documents: RiFileTextLine,
-              Programs: RiWindowLine, Compressed: RiArchiveLine,
+              Programs: RiWindowLine, Compressed: RiArchiveLine, Others: RiMoreLine,
             }[c] ?? RiAppsLine;
             return (
               <button key={c} onClick={() => setCategory(c)}
