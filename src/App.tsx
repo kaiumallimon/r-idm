@@ -26,6 +26,7 @@ interface Download {
   error?: string;
   speed: number;
   segments: [number, number][];
+  tempOverwrite?: boolean;
   lastTick: number;
   lastBytes: number;
 }
@@ -89,6 +90,8 @@ export default function App() {
   }, [theme]);
   const downloadsRef = useRef<Download[]>([]);
   downloadsRef.current = downloads;
+  const dirRef = useRef(dir);
+  dirRef.current = dir;
 
   useEffect(() => {
     const savedDir = localStorage.getItem("ridm-dir");
@@ -101,7 +104,12 @@ export default function App() {
         setDownloads((prev) =>
           prev.map((d) => {
             if (d.id !== id) return d;
-            if (status === "completed") return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0 };
+            if (status === "completed") {
+              if (d.tempOverwrite) {
+                invoke("replace_file", { from: `${dirRef.current}/${d.filename}.ridm-part`, to: `${dirRef.current}/${d.filename}` }).catch((e) => alert(String(e)));
+              }
+              return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false };
+            }
             if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
             if (status === "paused") return { ...d, status: "paused", speed: 0 };
             const now = Date.now();
@@ -150,7 +158,7 @@ export default function App() {
     setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
 
-  async function start(d: Download, force = false) {
+  async function start(d: Download, force = false, tempOverwrite = false) {
     if (!force) {
       const clash = downloadsRef.current.find((x) => x.id !== d.id && x.filename === d.filename && (x.status === "downloading" || x.status === "queued" || x.status === "paused"));
       if (clash) {
@@ -171,7 +179,9 @@ export default function App() {
       return;
     }
     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
-    await invoke("start_download", { id: d.id, url: d.url, dest: `${dir}/${d.filename}`, segments });
+    const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
+    if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
+    await invoke("start_download", { id: d.id, url: d.url, dest: `${dir}/${destName}`, segments });
   }
 
   useEffect(() => {
@@ -475,7 +485,7 @@ export default function App() {
             <h3 className="text-base font-semibold mb-1">File already exists</h3>
             <p className="text-sm text-zinc-500 break-all mb-5">{duplicate.filename} already exists in {dir}. What do you want to do?</p>
             <div className="flex flex-col gap-2">
-              <Button onClick={() => { const d = duplicate; setDuplicate(null); start(d, true); }}>Overwrite</Button>
+              <Button onClick={() => { const d = duplicate; setDuplicate(null); start(d, true, true); }}>Overwrite safely</Button>
               <Button variant="secondary" onClick={() => {
                 const d = duplicate;
                 const dot = d.filename.lastIndexOf(".");

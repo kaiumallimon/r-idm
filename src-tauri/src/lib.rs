@@ -126,6 +126,11 @@ fn check_file(dest: String) -> FileCheck {
 }
 
 #[tauri::command]
+fn replace_file(from: String, to: String) -> Result<(), String> {
+    std::fs::rename(&from, &to).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn default_download_dir() -> String {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
@@ -145,6 +150,7 @@ pub fn run() {
             pause_download,
             delete_download,
             check_file,
+            replace_file,
             default_download_dir
         ])
         .run(tauri::generate_context!())
