@@ -1,6 +1,8 @@
-# Tauri + React + Typescript
+<p align="center"><img src="public/r-idm-relay-dark.svg" width="128" alt="R-IDM logo"></p>
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+# R-IDM
+
+Rust-powered Internet Download Manager. Segmented, resumable downloads for Windows and Linux, with Chrome download capture.
 
 ## Recommended IDE Setup
 

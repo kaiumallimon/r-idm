@@ -42,7 +42,7 @@ function Capture() {
 
   return (
     <div className="h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 p-5 select-none flex flex-col">
-      <h1 className="text-base font-semibold">Download with R-IDM</h1>
+      <div className="flex items-center gap-2.5"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-8 rounded-lg dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-8 rounded-lg hidden dark:block" /><h1 className="text-base font-semibold">Download with R-IDM</h1></div>
       <p className="text-sm font-medium break-all mt-2">{info ? info.filename : "Probing..."}</p>
       <dl className="space-y-2 text-sm mt-4 flex-1">
         <div className="flex justify-between"><dt className="text-zinc-500">Size</dt><dd>{info ? fmt(info.size) : "..."}</dd></div>

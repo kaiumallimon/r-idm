@@ -339,8 +339,7 @@ export default function App() {
   return (
     <div className="h-screen overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex select-none">
       <aside className="w-52 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 flex flex-col h-full">
-        <h1 className="text-lg font-bold tracking-tight px-2">R-IDM</h1>
-        <p className="text-[11px] text-zinc-500 px-2 mb-5">Rust-powered downloads</p>
+        <div className="flex items-center gap-2.5 px-2 mb-5"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-9 rounded-[10px] hidden dark:block" /><div><h1 className="text-lg font-bold tracking-tight leading-tight">R-IDM</h1><p className="text-[11px] text-zinc-500">Rust-powered downloads</p></div></div>
         <nav className="space-y-1">
           {Object.keys(categories).map((c) => {
             const Icon = {
@@ -420,7 +419,7 @@ export default function App() {
                           </Select>
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
-                          <p className="text-sm font-medium">About R-IDM</p>
+                          <div className="flex items-center gap-3 mb-2"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-9 rounded-[10px] hidden dark:block" /><p className="text-sm font-medium">About R-IDM</p></div>
                           <p className="text-xs text-zinc-500 mt-0.5">Rust-powered Internet Download Manager. Segmented, resumable downloads for Windows and Linux.</p>
                         </div>
                       </div>
@@ -491,9 +490,7 @@ export default function App() {
       <main className="px-6 py-4 space-y-3 flex-1 overflow-y-auto">
         {visible.length === 0 && (
           <div className="flex flex-col items-center justify-center py-24 text-center">
-            <div className="size-16 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center mb-5">
-              <RiDownloadLine className="size-7 text-zinc-400 dark:text-zinc-500" />
-            </div>
+            <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-16 rounded-2xl mb-5 hidden dark:block" />
             <h3 className="text-base font-semibold mb-1">No downloads yet</h3>
             <p className="text-sm text-zinc-500 max-w-xs">Paste a URL above and R-IDM will fetch it with segmented, resumable downloads.</p>
           </div>
