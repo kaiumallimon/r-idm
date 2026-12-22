@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "R-IDM",
+  "version": "0.1.0",
+  "description": "Send downloads to R-IDM, Rust-powered Internet Download Manager.",
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:17322/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "R-IDM",
+    "default_popup": "popup.html"
+  }
+}

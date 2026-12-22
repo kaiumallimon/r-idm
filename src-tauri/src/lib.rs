@@ -135,6 +135,50 @@ fn replace_file(from: String, to: String) -> Result<(), String> {
     std::fs::rename(&from, &to).map_err(|e| e.to_string())
 }
 
+
+#[derive(Serialize, Clone)]
+struct CaptureEvent { url: String, filename: Option<String> }
+
+fn start_bridge(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let listener = match std::net::TcpListener::bind("127.0.0.1:17322") {
+            Ok(l) => l,
+            Err(_) => return,
+        };
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let app = app.clone();
+            std::thread::spawn(move || {
+                use std::io::{Read, Write};
+                let mut buf = vec![0u8; 65536];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let mut respond = |status: &str, body: &str| {
+                    let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, GET, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+                };
+                if req.starts_with("OPTIONS") { respond("204 No Content", ""); return; }
+                if req.starts_with("GET /ping") { respond("200 OK", "{\"app\":\"r-idm\"}"); return; }
+                if req.starts_with("POST /download") {
+                    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+                    #[derive(serde::Deserialize)]
+                    struct In { url: String, filename: Option<String> }
+                    if let Ok(input) = serde_json::from_str::<In>(body) {
+                        if input.url.starts_with("http://") || input.url.starts_with("https://") {
+                            if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); }
+                            let _ = app.emit("capture-download", CaptureEvent { url: input.url, filename: input.filename });
+                            respond("200 OK", "{\"ok\":true}");
+                            return;
+                        }
+                    }
+                    respond("400 Bad Request", "{\"ok\":false}");
+                    return;
+                }
+                respond("404 Not Found", "{\"ok\":false}");
+            });
+        }
+    });
+}
+
 #[tauri::command]
 fn default_download_dir() -> String {
     let home = std::env::var("HOME")
@@ -181,6 +225,7 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            start_bridge(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

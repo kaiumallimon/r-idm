@@ -1,0 +1,36 @@
+const BRIDGE = "http://127.0.0.1:17322";
+
+async function sendToRidm(url, filename) {
+  const res = await fetch(`${BRIDGE}/download`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, filename: filename || null }),
+  });
+  if (!res.ok) throw new Error("R-IDM rejected the download");
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({ id: "ridm-link", title: "Download with R-IDM", contexts: ["link"] });
+  chrome.contextMenus.create({ id: "ridm-media", title: "Download with R-IDM", contexts: ["image", "video", "audio"] });
+});
+
+chrome.contextMenus.onClicked.addListener(async (info) => {
+  const url = info.linkUrl || info.srcUrl;
+  if (!url) return;
+  try { await sendToRidm(url); } catch { /* app not running */ }
+});
+
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  // Only capture real http(s) downloads, skip tiny/blob/data
+  if (!/^https?:\/\//.test(item.url)) { suggest(); return; }
+  chrome.storage.local.get({ capture: true }, async ({ capture }) => {
+    if (!capture) { suggest(); return; }
+    try {
+      await sendToRidm(item.finalUrl || item.url, item.filename ? item.filename.split(/[\\/]/).pop() : null);
+      chrome.downloads.cancel(item.id, () => chrome.downloads.erase({ id: item.id }));
+    } catch {
+      suggest(); // R-IDM not running, let Chrome download normally
+    }
+  });
+  return true;
+});
