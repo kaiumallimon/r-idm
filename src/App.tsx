@@ -164,7 +164,7 @@ export default function App() {
         </SegmentedControl>
         <div className="flex items-center gap-2">
           <span className="text-xs text-zinc-400">Segments</span>
-          <Select aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => setSegments(Number(key))} className="w-[90px]">
+          <Select size="sm" aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => setSegments(Number(key))} className="w-[72px]">
             {[1, 2, 4, 8, 16, 32].map((n) => (
               <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
             ))}
