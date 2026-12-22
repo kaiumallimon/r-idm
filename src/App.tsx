@@ -62,6 +62,12 @@ export default function App() {
   const [dir, setDir] = useState("");
   const [category, setCategory] = useState("All");
   const [view, setView] = useState<Set<string>>(new Set(["list"]));
+  const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
+  useEffect(() => {
+    const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("ridm-theme", theme);
+  }, [theme]);
   const downloadsRef = useRef<Download[]>([]);
   downloadsRef.current = downloads;
 
@@ -149,8 +155,8 @@ export default function App() {
   });
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex">
-      <aside className="w-52 shrink-0 border-r border-zinc-800 p-4 hidden md:flex md:flex-col sticky top-0 h-screen">
+    <div className="min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex">
+      <aside className="w-52 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 hidden md:flex md:flex-col sticky top-0 h-screen">
         <h1 className="text-lg font-bold tracking-tight px-2">R-IDM</h1>
         <p className="text-[11px] text-zinc-500 px-2 mb-5">Rust-powered downloads</p>
         <nav className="space-y-1">
@@ -162,16 +168,16 @@ export default function App() {
             }[c] ?? RiAppsLine;
             return (
               <button key={c} onClick={() => setCategory(c)}
-                className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-800 text-white" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"}`}>
+                className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-200 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:bg-zinc-900 hover:text-zinc-200"}`}>
                 <Icon className="size-4 shrink-0" />
                 {c}
               </button>
             );
           })}
         </nav>
-        <div className="mt-auto pt-4 border-t border-zinc-800">
+        <div className="mt-auto pt-4 border-t border-zinc-200 dark:border-zinc-800">
           <ModalTrigger>
-            <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
+            <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:bg-zinc-900 hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
             <Modal size="sm">
               {({ close }) => (
                 <>
@@ -185,6 +191,14 @@ export default function App() {
                           const picked = await openDialog({ directory: true, defaultPath: dir });
                           if (typeof picked === "string") { setDir(picked); localStorage.setItem("ridm-dir", picked); }
                         }}>Choose folder</Button>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium mb-2">Theme</p>
+                        <SegmentedControl selectedKeys={new Set([theme])} onSelectionChange={(keys) => keys.size > 0 && setTheme([...keys][0] as string)} aria-label="Theme">
+                          <SegmentedControlItem id="light">Light</SegmentedControlItem>
+                          <SegmentedControlItem id="dark">Dark</SegmentedControlItem>
+                          <SegmentedControlItem id="system">System</SegmentedControlItem>
+                        </SegmentedControl>
                       </div>
                       <div>
                         <p className="text-sm font-medium mb-2">Default segments</p>
@@ -207,7 +221,7 @@ export default function App() {
         </div>
       </aside>
       <div className="flex-1 min-w-0">
-      <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-zinc-200 dark:border-zinc-800 px-6 py-4 flex items-center justify-between">
         <h2 className="text-base font-semibold">{category}</h2>
         <div className="flex items-center gap-4">
         <SegmentedControl selectedKeys={view} onSelectionChange={(keys) => keys.size > 0 && setView(new Set(keys as Set<string>))} aria-label="View">
@@ -215,7 +229,7 @@ export default function App() {
           <SegmentedControlItem id="table">Table</SegmentedControlItem>
         </SegmentedControl>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-zinc-400">Segments</span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">Segments</span>
           <Select size="sm" aria-label="Segments" selectedKey={String(segments)} onSelectionChange={(key) => { setSegments(Number(key)); localStorage.setItem("ridm-segments", String(key)); }} className="w-[72px]">
             {[1, 2, 4, 8, 16, 32].map((n) => (
               <SelectItem key={n} id={String(n)} textValue={String(n)}>{n}</SelectItem>
@@ -231,7 +245,7 @@ export default function App() {
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && addDownload()}
           placeholder="Paste download URL..."
-          className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-emerald-500 placeholder:text-zinc-600"
+          className="flex-1 bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-emerald-500 placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
         />
         <button onClick={addDownload} className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm px-5 rounded-lg">
           Add
@@ -247,10 +261,10 @@ export default function App() {
           </div>
         )}
         {view.has("table") && visible.length > 0 && (
-          <div className="overflow-x-auto bg-zinc-900 border border-zinc-800 rounded-xl">
+          <div className="overflow-x-auto bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-zinc-500 border-b border-zinc-800">
+                <tr className="text-left text-xs text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
                   <th className="px-4 py-3 font-medium">Name</th>
                   <th className="px-4 py-3 font-medium">Size</th>
                   <th className="px-4 py-3 font-medium w-48">Progress</th>
@@ -263,14 +277,14 @@ export default function App() {
                 {visible.map((d) => {
                   const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
                   return (
-                    <tr key={d.id} className="border-b border-zinc-800/60 last:border-0">
+                    <tr key={d.id} className="border-b border-zinc-200 dark:border-zinc-800/60 last:border-0">
                       <td className="px-4 py-3 max-w-[260px] truncate" title={d.filename}>{d.filename}</td>
-                      <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
+                      <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{fmt(d.size)}</td>
                       <td className="px-4 py-3">
                         {d.segments.length > 1 ? (
                           <div className="flex gap-[2px]">
                             {d.segments.map(([done, len], i) => (
-                              <div key={i} className="h-1.5 flex-1 bg-zinc-800 rounded-full overflow-hidden">
+                              <div key={i} className="h-1.5 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
                                 <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
                               </div>
                             ))}
@@ -280,17 +294,17 @@ export default function App() {
                         )}
                         <span className="text-xs text-zinc-500">{pct.toFixed(1)}%</span>
                       </td>
-                      <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s${d.speed > 0 && d.size ? ` · ${fmtEta((d.size - d.downloaded) / d.speed)}` : ""}` : "-"}</td>
+                      <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">{d.status === "downloading" ? `${fmt(Math.round(d.speed))}/s${d.speed > 0 && d.size ? ` · ${fmtEta((d.size - d.downloaded) / d.speed)}` : ""}` : "-"}</td>
                       <td className="px-4 py-3"><Chip color={d.status === "completed" ? "lime" : d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip></td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {(d.status === "ready" || d.status === "paused" || d.status === "failed") && (
                           <button onClick={() => start(d)} className="text-emerald-400 hover:text-emerald-300 text-xs font-medium mr-3">{d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start"}</button>
                         )}
                         {d.status === "downloading" && (
-                          <button onClick={() => pause(d)} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Pause</button>
+                          <button onClick={() => pause(d)} className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white text-xs font-medium mr-3">Pause</button>
                         )}
                         {d.status === "completed" && (
-                          <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="text-zinc-300 hover:text-white text-xs font-medium mr-3">Open</button>
+                          <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white text-xs font-medium mr-3">Open</button>
                         )}
                         <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-xs mr-3">Remove</button>
                         <ModalTrigger>
@@ -315,7 +329,7 @@ export default function App() {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           return (
-            <div key={d.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+            <div key={d.id} className="bg-zinc-50 dark:bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="font-medium text-sm truncate">{d.filename}</p>
@@ -326,7 +340,7 @@ export default function App() {
               {d.segments.length > 1 ? (
                 <div className="mt-3 flex gap-[2px]">
                   {d.segments.map(([done, len], i) => (
-                    <div key={i} className="h-2 flex-1 bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
+                    <div key={i} className="h-2 flex-1 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden" title={`Segment ${i + 1}: ${len ? Math.round((done / len) * 100) : 0}%`}>
                       <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${len ? Math.min(100, (done / len) * 100) : 0}%` }} />
                     </div>
                   ))}
@@ -348,12 +362,12 @@ export default function App() {
                   </button>
                 )}
                 {d.status === "downloading" && (
-                  <button onClick={() => pause(d)} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Pause</button>
+                  <button onClick={() => pause(d)} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Pause</button>
                 )}
                 {d.status === "completed" && (
                   <>
-                    <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open file</button>
-                    <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-800 hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
+                    <button onClick={() => openPath(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open file</button>
+                    <button onClick={() => revealItemInDir(`${dir}/${d.filename}`).catch((e) => alert(String(e)))} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg">Open folder</button>
                   </>
                 )}
                 <button onClick={() => remove(d, false)} className="text-zinc-500 hover:text-zinc-300 text-sm px-3 py-1.5">Remove</button>
