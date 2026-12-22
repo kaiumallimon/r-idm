@@ -181,7 +181,7 @@ export default function App() {
             <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
             <Modal size="xl">
               {({ close }) => (
-                <div className="flex max-h-[70vh] -mx-2">
+                <div className="flex h-[520px] max-h-[80vh] -mx-2">
                   <aside className="w-56 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 overflow-y-auto">
                     <p className="text-sm font-medium px-2 mb-3">Settings</p>
                     <nav className="space-y-1">
