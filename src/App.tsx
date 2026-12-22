@@ -293,10 +293,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string }>("capture-confirmed", (event) => {
-      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, downloaded: 0, status: "ready", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
+    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string; scheduledAt?: number }>("capture-confirmed", (event) => {
+      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
       setDownloads((prev) => [d, ...prev]);
-      setTimeout(() => startRef.current(d), 50);
+      if (!event.payload.scheduledAt) setTimeout(() => startRef.current(d), 50);
     });
     return () => { unlisten.then((f) => f()); };
   }, []);

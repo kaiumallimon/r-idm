@@ -24,6 +24,7 @@ function Capture() {
   const url = params.get("url") ?? "";
   const givenName = params.get("filename") || null;
   const cookie = params.get("cookie") || undefined;
+  const [scheduleAt, setScheduleAt] = useState("");
   const [info, setInfo] = useState<{ filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const dir = localStorage.getItem("ridm-dir") ?? "~/Downloads";
 
@@ -36,12 +37,13 @@ function Capture() {
   const close = () => getCurrentWindow().close();
   const start = async () => {
     if (!info) return;
-    await emit("capture-confirmed", { url, filename: info.filename, size: info.size, supportsRange: info.supportsRange, cookie });
+    const when = scheduleAt ? new Date(scheduleAt).getTime() : 0;
+    await emit("capture-confirmed", { url, filename: info.filename, size: info.size, supportsRange: info.supportsRange, cookie, scheduledAt: when > Date.now() ? when : undefined });
     close();
   };
 
   return (
-    <div className="h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 select-none flex flex-col">
+    <div className="h-full overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 select-none flex flex-col">
       <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
         <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-10 rounded-xl dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-10 rounded-xl hidden dark:block" />
         <div className="min-w-0">
@@ -65,9 +67,14 @@ function Capture() {
           <p className="text-xs font-medium mt-1 break-all">{dir}</p>
         </div>
       </div>
+      <div className="px-5 pb-4">
+        <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Schedule for later (optional)</label>
+        <input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)}
+          className="mt-1.5 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
+      </div>
       <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40">
         <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-        <button onClick={start} disabled={!info} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50">Start download</button>
+        <button onClick={start} disabled={!info} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50">{scheduleAt && new Date(scheduleAt).getTime() > Date.now() ? "Schedule download" : "Start download"}</button>
       </div>
     </div>
   );

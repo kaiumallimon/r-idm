@@ -172,8 +172,10 @@ fn start_bridge(app: tauri::AppHandle) {
                             if let Some(c) = &input.cookie { q.push_str(&format!("&cookie={}", urlencoding(c))); }
                             let _ = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(q.into()))
                                 .title("R-IDM")
-                                .inner_size(460.0, 300.0)
+                                .inner_size(460.0, 440.0)
                                 .resizable(false)
+                                .maximizable(false)
+                                .minimizable(false)
                                 .always_on_top(true)
                                 .center()
                                 .build();
