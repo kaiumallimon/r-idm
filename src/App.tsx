@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { ProgressBar } from "@/components/base/progress/progress";
 import { Chip } from "@/components/base/badges/chip";
 import { Dropdown, DropdownItem, DropdownPopover, DropdownTrigger } from "@/components/base/dropdown/dropdown";
@@ -200,6 +201,7 @@ export default function App() {
               if (d.tempOverwrite) {
                 invoke("replace_file", { from: `${dirRef.current}/${d.filename}.ridm-part`, to: `${dirRef.current}/${d.filename}` }).catch((e) => alert(String(e)));
               }
+              void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false };
             }
             if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
