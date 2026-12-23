@@ -33,6 +33,8 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "shortDescription": "Rust-powered Internet Download Manager",
+    "longDescription": "Segmented, resumable downloads for Windows and Linux, with Chrome download capture, scheduler, queue and speed limiter."
   }
 }
