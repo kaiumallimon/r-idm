@@ -34,6 +34,8 @@ interface Download {
   tempOverwrite?: boolean;
   saveDir?: string;
   cookie?: string;
+  referer?: string;
+  userAgent?: string;
   etag?: string;
   lastModified?: string;
   speedHistory?: number[];
@@ -318,8 +320,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string; scheduledAt?: number; folder?: string }>("capture-confirmed", (event) => {
-      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, saveDir: event.payload.folder, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
+    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string; referer?: string; userAgent?: string; scheduledAt?: number; folder?: string }>("capture-confirmed", (event) => {
+      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, referer: event.payload.referer, userAgent: event.payload.userAgent, saveDir: event.payload.folder, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
       setDownloads((prev) => [d, ...prev]);
       if (!event.payload.scheduledAt) setTimeout(() => startRef.current(d), 50);
     });
@@ -362,7 +364,7 @@ export default function App() {
     setRefreshError("");
     try {
       const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>(
-        "probe_url", { url: newUrl, cookie: d.cookie });
+        "probe_url", { url: newUrl, cookie: d.cookie, referer: d.referer, userAgent: d.userAgent });
       if (d.size != null && probe.size != null && probe.size !== d.size) {
         setRefreshError(`That link is a different file: ${fmt(probe.size)} instead of ${fmt(d.size)}. Nothing was changed.`);
         return;
@@ -444,7 +446,7 @@ export default function App() {
     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
     const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
     if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
-    await invoke("start_download", { id: d.id, url: d.url, dest: `${destDirOf(d, dir)}/${destName}`, segments, cookie: d.cookie });
+    await invoke("start_download", { id: d.id, url: d.url, dest: `${destDirOf(d, dir)}/${destName}`, segments, cookie: d.cookie, referer: d.referer, userAgent: d.userAgent });
   }
 
   useEffect(() => {

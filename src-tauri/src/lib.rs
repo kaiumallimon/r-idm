@@ -132,9 +132,31 @@ fn safe_dest(dest: &str) -> Option<PathBuf> {
     })
 }
 
+/// Strip CR/LF and other control characters so a forwarded header value
+/// can never inject extra headers, trim, and cap its length.
+fn clean_header_value(value: Option<String>, max_len: usize) -> Option<String> {
+    let cleaned: String = value?.chars().filter(|c| !c.is_control()).take(max_len).collect();
+    let cleaned = cleaned.trim().to_string();
+    if cleaned.is_empty() { None } else { Some(cleaned) }
+}
+
+/// Referer is only forwarded when it is a plain http(s) URL.
+fn clean_referer(value: Option<String>) -> Option<String> {
+    let v = clean_header_value(value, 2048)?;
+    if v.starts_with("http://") || v.starts_with("https://") { Some(v) } else { None }
+}
+
+fn build_headers(cookie: Option<String>, referer: Option<String>, user_agent: Option<String>) -> Vec<(String, String)> {
+    let mut headers = Vec::new();
+    if let Some(c) = clean_header_value(cookie, 16384) { headers.push(("Cookie".to_string(), c)); }
+    if let Some(r) = clean_referer(referer) { headers.push(("Referer".to_string(), r)); }
+    if let Some(u) = clean_header_value(user_agent, 512) { headers.push(("User-Agent".to_string(), u)); }
+    headers
+}
+
 #[tauri::command]
-async fn probe_url(url: String, cookie: Option<String>) -> Result<ProbeResult, String> {
-    let headers = cookie.map(|c| vec![("Cookie".to_string(), c)]).unwrap_or_default();
+async fn probe_url(url: String, cookie: Option<String>, referer: Option<String>, user_agent: Option<String>) -> Result<ProbeResult, String> {
+    let headers = build_headers(cookie, referer, user_agent);
     let p = ridm_engine::probe_with(&url, &headers).await.map_err(|e| e.to_string())?;
     Ok(ProbeResult {
         filename: ridm_engine::sanitize_filename(&p.filename),
@@ -156,6 +178,8 @@ async fn start_download(
     dest: String,
     segments: u32,
     cookie: Option<String>,
+    referer: Option<String>,
+    user_agent: Option<String>,
 ) -> Result<(), String> {
     let dest = safe_dest(&dest).ok_or("Invalid download path")?;
     if let Some(parent) = dest.parent() {
@@ -166,7 +190,7 @@ async fn start_download(
     tokio::spawn(async move {
         let app2 = app.clone();
         let id2 = id.clone();
-        let result = ridm_engine::download_resumable_control(&url, &dest, segments, cookie.map(|c| vec![("Cookie".to_string(), c)]).unwrap_or_default(), flag, move |p| {
+        let result = ridm_engine::download_resumable_control(&url, &dest, segments, build_headers(cookie, referer, user_agent), flag, move |p| {
             let _ = app2.emit(
                 "download-progress",
                 ProgressEvent {
@@ -356,13 +380,15 @@ fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
                     }
                     let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
                     #[derive(serde::Deserialize)]
-                    struct In { url: String, filename: Option<String>, cookie: Option<String> }
+                    struct In { url: String, filename: Option<String>, cookie: Option<String>, referer: Option<String>, #[serde(rename = "userAgent")] user_agent: Option<String> }
                     if let Ok(input) = serde_json::from_str::<In>(body) {
                         if input.url.starts_with("http://") || input.url.starts_with("https://") {
                             let label = format!("capture-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
                             let mut q = format!("capture.html?url={}", urlencoding(&input.url));
                             if let Some(f) = &input.filename { q.push_str(&format!("&filename={}", urlencoding(&ridm_engine::sanitize_filename(f)))); }
                             if let Some(c) = &input.cookie { q.push_str(&format!("&cookie={}", urlencoding(c))); }
+                            if let Some(r) = clean_referer(input.referer.clone()) { q.push_str(&format!("&referer={}", urlencoding(&r))); }
+                            if let Some(u) = clean_header_value(input.user_agent.clone(), 512) { q.push_str(&format!("&userAgent={}", urlencoding(&u))); }
                             let _ = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(q.into()))
                                 .title("R-IDM")
                                 .inner_size(460.0, 540.0)
@@ -470,7 +496,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod bridge_tests {
-    use super::{origin_allowed, rename_no_overwrite, token_matches};
+    use super::{build_headers, clean_referer, origin_allowed, rename_no_overwrite, token_matches};
 
     #[test]
     fn rename_never_overwrites() {
@@ -495,6 +521,21 @@ mod bridge_tests {
         assert_eq!(std::fs::read(&c).unwrap(), b"aaa");
         assert!(!a.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+
+    #[test]
+    fn forwarded_header_rules() {
+        let evil = format!("https://example.com/page{}X-Evil: 1", char::from(13));
+        let h = build_headers(None, Some(evil), Some(format!("UA{}X-Evil: 1", char::from(10))));
+        assert!(h.iter().all(|(_, v)| !v.chars().any(|c| c.is_control())));
+        assert_eq!(h[0].0, "Referer");
+        assert_eq!(h[1].0, "User-Agent");
+        assert!(clean_referer(Some("javascript:alert(1)".into())).is_none());
+        assert!(clean_referer(Some("file:///etc/passwd".into())).is_none());
+        assert!(clean_referer(Some("  https://example.com/  ".into())).is_some());
+        let h = build_headers(None, None, Some("x".repeat(2000)));
+        assert_eq!(h[0].1.len(), 512);
     }
 
     #[test]

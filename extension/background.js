@@ -1,6 +1,6 @@
 const BRIDGE = "http://127.0.0.1:17322";
 
-async function sendToRidm(url, filename) {
+async function sendToRidm(url, filename, referer) {
   let cookie = null;
   try {
     const cookies = await chrome.cookies.getAll({ url });
@@ -14,7 +14,7 @@ async function sendToRidm(url, filename) {
   const res = await fetch(`${BRIDGE}/download`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-RIDM-Token": ridmToken },
-    body: JSON.stringify({ url, filename: filename || null, cookie }),
+    body: JSON.stringify({ url, filename: filename || null, cookie, referer: referer || null, userAgent: navigator.userAgent }),
   });
   if (res.status === 401) {
     await chrome.storage.local.set({ lastError: "pairing" });
@@ -29,10 +29,10 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({ id: "ridm-media", title: "Download with R-IDM", contexts: ["image", "video", "audio"] });
 });
 
-chrome.contextMenus.onClicked.addListener(async (info) => {
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const url = info.linkUrl || info.srcUrl;
   if (!url) return;
-  try { await sendToRidm(url); } catch { /* app not running */ }
+  try { await sendToRidm(url, null, info.frameUrl || info.pageUrl || (tab && tab.url) || null); } catch { /* app not running */ }
 });
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
@@ -41,7 +41,7 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   chrome.storage.local.get({ capture: true }, async ({ capture }) => {
     if (!capture) { suggest(); return; }
     try {
-      await sendToRidm(item.finalUrl || item.url, item.filename ? item.filename.split(/[\\/]/).pop() : null);
+      await sendToRidm(item.finalUrl || item.url, item.filename ? item.filename.split(/[\\/]/).pop() : null, item.referrer || null);
       chrome.downloads.cancel(item.id, () => chrome.downloads.erase({ id: item.id }));
     } catch {
       suggest(); // R-IDM not running, let Chrome download normally

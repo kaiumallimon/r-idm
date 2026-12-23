@@ -26,6 +26,8 @@ function Capture() {
   const url = params.get("url") ?? "";
   const givenName = params.get("filename") || null;
   const cookie = params.get("cookie") || undefined;
+  const referer = params.get("referer") || undefined;
+  const userAgent = params.get("userAgent") || undefined;
   const [scheduleOn, setScheduleOn] = useState(false);
   const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
@@ -42,7 +44,7 @@ function Capture() {
   const finalDir = categoryDir(folder, filename.trim() || info?.filename || "download");
 
   useEffect(() => {
-    invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url, cookie })
+    invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url, cookie, referer, userAgent })
       .then((p) => { const name = givenName || p.filename; setInfo({ filename: name, size: p.size, supportsRange: p.supports_range }); setFilename((cur) => cur || name); })
       .catch(() => { const name = givenName || url.split("/").pop() || "download"; setInfo({ filename: name, size: null, supportsRange: false }); setFilename((cur) => cur || name); });
   }, []);
@@ -51,7 +53,7 @@ function Capture() {
   const start = async () => {
     if (!info) return;
     const when = scheduleWhen;
-    await emit("capture-confirmed", { url, filename: filename.trim() || info.filename, size: info.size, supportsRange: info.supportsRange, cookie, folder: finalDir, scheduledAt: when > Date.now() ? when : undefined });
+    await emit("capture-confirmed", { url, filename: filename.trim() || info.filename, size: info.size, supportsRange: info.supportsRange, cookie, referer, userAgent, folder: finalDir, scheduledAt: when > Date.now() ? when : undefined });
     close();
   };
 
