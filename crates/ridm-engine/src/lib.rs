@@ -1,12 +1,12 @@
 mod cancel;
 mod progress;
+mod writer;
 
 use futures_util::StreamExt;
 use cancel::CancelToken;
 use progress::{BucketCounters, Reporter};
+use writer::{PositionalWriter, WRITE_BUFFER};
 use std::path::Path;
-use tokio::fs::File;
-use tokio::io::AsyncWriteExt;
 
 pub type Headers = Vec<(String, String)>;
 fn client_with(headers: &Headers, timeout_secs: u64) -> Result<reqwest::Client, Box<dyn std::error::Error + Send + Sync>> {
@@ -248,26 +248,39 @@ where
             }
         })
     };
-    let mut file = File::create(dest).await?;
+    // Truncate first: single-connection downloads restart from zero.
+    std::fs::File::create(dest)?;
+    let writer = PositionalWriter::open(dest)?;
+    let mut buffer: Vec<u8> = Vec::with_capacity(WRITE_BUFFER);
     let mut stream = response.bytes_stream();
     let mut downloaded: u64 = 0;
 
     loop {
         let chunk = tokio::select! {
             _ = token.cancelled() => {
-                file.flush().await?;
+                if !buffer.is_empty() {
+                    let _ = writer.write(downloaded - buffer.len() as u64, std::mem::take(&mut buffer)).await;
+                }
+                let _ = writer.sync().await;
                 reporter.report_final(downloaded, Vec::new());
                 pause_watcher.abort();
                 return Err("paused".into());
             }
             next = stream.next() => match next { Some(c) => c?, None => break },
         };
-        file.write_all(&chunk).await?;
         downloaded += chunk.len() as u64;
+        buffer.extend_from_slice(&chunk);
+        if buffer.len() >= WRITE_BUFFER {
+            let block = std::mem::replace(&mut buffer, Vec::with_capacity(WRITE_BUFFER));
+            writer.write(downloaded - block.len() as u64, block).await?;
+        }
         reporter.maybe_report(|| Progress { downloaded, total, segments: Vec::new() });
         throttle(chunk.len() as u64).await;
     }
-    file.flush().await?;
+    if !buffer.is_empty() {
+        writer.write(downloaded - buffer.len() as u64, buffer).await?;
+    }
+    writer.sync().await?;
     pause_watcher.abort();
     reporter.report_final(downloaded, Vec::new());
     Ok(downloaded)
@@ -301,13 +314,14 @@ where
     let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let reporter = std::sync::Arc::new(Reporter::new(std::sync::Arc::new(on_progress), Some(total)));
     let client = client_with(&headers, 15)?;
+    let writer = PositionalWriter::open(dest)?;
     let token = CancelToken::new();
     let mut set = tokio::task::JoinSet::new();
     for i in 0..segments {
         let start = i * part;
         let end = if i == segments - 1 { total - 1 } else { (i + 1) * part - 1 };
         let url = url.to_string();
-        let dest = dest.to_path_buf();
+        let writer = writer.clone();
         let client = client.clone();
         let downloaded = downloaded.clone();
         let reporter = reporter.clone();
@@ -324,21 +338,29 @@ where
                     "server ignored Range request".into(),
                 );
             }
-            let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
-            tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
             let mut stream = resp.bytes_stream();
+            let mut buffer: Vec<u8> = Vec::with_capacity(WRITE_BUFFER);
+            let mut offset = start;
             loop {
                 let chunk = tokio::select! {
                     _ = token.cancelled() => return Err::<(), Box<dyn std::error::Error + Send + Sync>>("cancelled".into()),
                     next = stream.next() => match next { Some(c) => c?, None => break },
                 };
-                file.write_all(&chunk).await?;
+                buffer.extend_from_slice(&chunk);
+                if buffer.len() >= WRITE_BUFFER {
+                    let block = std::mem::replace(&mut buffer, Vec::with_capacity(WRITE_BUFFER));
+                    let block_len = block.len() as u64;
+                    writer.write(offset, block).await?;
+                    offset += block_len;
+                }
                 let done = downloaded
                     .fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed)
                     + chunk.len() as u64;
                 reporter.maybe_report(|| Progress { downloaded: done, total: Some(total), segments: Vec::new() });
             }
-            file.flush().await?;
+            if !buffer.is_empty() {
+                writer.write(offset, buffer).await?;
+            }
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
         });
     }
@@ -364,6 +386,7 @@ where
         reporter.report_final(downloaded.load(std::sync::atomic::Ordering::Relaxed), Vec::new());
         return Err(e);
     }
+    writer.sync().await?;
     reporter.report_final(total, Vec::new());
     Ok(total)
 }
@@ -599,6 +622,7 @@ where
     // Pause and first-error both cancel every worker; all workers are
     // joined before returning, so a retry can never overlap orphans
     // still writing to the same file.
+    let writer = PositionalWriter::open(dest)?;
     let token = CancelToken::new();
     let pause_watcher = {
         let token = token.clone();
@@ -619,7 +643,7 @@ where
     let mut set = tokio::task::JoinSet::new();
     for worker in 0..workers {
         let url = url.to_string();
-        let dest = dest.to_path_buf();
+        let writer = writer.clone();
         let client = client.clone();
         let queue = queue.clone();
         let pieces = pieces.clone();
@@ -654,22 +678,25 @@ where
                         if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                             return Err("server ignored Range request".into());
                         }
-                        let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
-                        tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
                         let mut stream = resp.bytes_stream();
                         let mut got = 0u64;
+                        let mut buffer: Vec<u8> = Vec::with_capacity(WRITE_BUFFER);
                         loop {
                             // select! so pause/cancel lands even when
                             // the server stalls and no chunk arrives.
                             let chunk = tokio::select! {
                                 _ = token.cancelled() => {
-                                    file.flush().await?;
                                     return Err(if pause_flag.load(std::sync::atomic::Ordering::Relaxed) { "paused" } else { "cancelled" }.into());
                                 }
                                 next = stream.next() => match next { Some(c) => c?, None => break },
                             };
                             let take = (len - got).min(chunk.len() as u64) as usize;
-                            file.write_all(&chunk[..take]).await?;
+                            buffer.extend_from_slice(&chunk[..take]);
+                            if buffer.len() >= WRITE_BUFFER {
+                                let block = std::mem::replace(&mut buffer, Vec::with_capacity(WRITE_BUFFER));
+                                let block_offset = start + got + take as u64 - block.len() as u64;
+                                writer.write(block_offset, block).await?;
+                            }
                             got += take as u64;
                             partials[worker].store(got, std::sync::atomic::Ordering::Relaxed);
                             throttle(take as u64).await;
@@ -684,7 +711,10 @@ where
                             });
                             if got >= len { break; }
                         }
-                        file.flush().await?;
+                        if !buffer.is_empty() {
+                            let block_offset = start + got - buffer.len() as u64;
+                            writer.write(block_offset, buffer).await?;
+                        }
                         if got < len {
                             return Err("connection closed early".into());
                         }
@@ -753,6 +783,7 @@ where
         reporter.report_final(done, buckets.snapshot());
         return Err(e);
     }
+    writer.sync().await?;
     reporter.report_final(total, buckets.snapshot());
     let _ = std::fs::remove_file(&state_path);
     Ok(total)
