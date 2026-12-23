@@ -11,12 +11,13 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmen
 import { Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readText as readClipboardText } from "@tauri-apps/plugin-clipboard-manager";
+import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { extractUrls, parseBatch, urlLabel } from "./urls";
 import { CATEGORY_EXTS, categoryDir, categoryOf } from "./categories";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine, RiImageLine, RiExternalLinkLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine, RiImageLine, RiExternalLinkLine, RiShieldCheckLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "scheduled" | "downloading" | "paused" | "completed" | "failed";
@@ -40,6 +41,10 @@ interface Download {
   userAgent?: string;
   etag?: string;
   lastModified?: string;
+  expectedChecksum?: string;
+  checksum?: string;
+  checksumAlgo?: string;
+  checksumStatus?: "verified" | "mismatch";
   speedHistory?: number[];
   lastTick: number;
   lastBytes: number;
@@ -139,7 +144,7 @@ function SpeedGraph({ history, pct, status, speed, segments }: { history: number
   );
 }
 
-function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties, onRefreshLink }: { onOpenFolder: () => void; onOpenFile?: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void; onRefreshLink?: () => void }) {
+function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties, onRefreshLink, onVerifyChecksum }: { onOpenFolder: () => void; onOpenFile?: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void; onRefreshLink?: () => void; onVerifyChecksum?: () => void }) {
   const [open, setOpen] = useState(false);
   const item = (icon: React.ReactNode, label: string, fn: () => void, danger = false) => (
     <DropdownItem onSelect={() => { setOpen(false); fn(); }} className={`px-2 py-1.5 ${danger ? "text-red-500" : ""}`}>
@@ -160,6 +165,7 @@ function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, on
         {showFolder && item(<RiEditLine className="size-4 shrink-0" />, "Rename file", onRename)}
         {onRefreshLink && item(<RiLinksLine className="size-4 shrink-0" />, "Refresh link", onRefreshLink)}
         {item(<RiRestartLine className="size-4 shrink-0" />, "Redownload", onRedownload)}
+        {onVerifyChecksum && item(<RiShieldCheckLine className="size-4 shrink-0" />, "Verify checksum", onVerifyChecksum)}
         {item(<RiInformationLine className="size-4 shrink-0" />, "Properties", onProperties)}
         {item(<RiDeleteBinLine className="size-4 shrink-0" />, "Delete", onDelete, true)}
       </DropdownPopover>
@@ -190,10 +196,27 @@ function destDirOf(d: Download, base: string): string {
   return d.saveDir ?? categoryDir(base, d.filename);
 }
 
+function checksumAlgoFor(hash: string): string | null {
+  const h = hash.trim().toLowerCase();
+  if (!/^[0-9a-f]+$/.test(h)) return null;
+  if (h.length === 32) return "md5";
+  if (h.length === 40) return "sha1";
+  if (h.length === 64) return "sha256";
+  return null;
+}
+const algoLabel = (a?: string) => a === "sha256" ? "SHA-256" : a === "sha1" ? "SHA-1" : a === "md5" ? "MD5" : "Checksum";
+
 export default function App() {
   const [url, setUrl] = useState("");
   const [batchMode, setBatchMode] = useState(false);
   const [batchText, setBatchText] = useState("");
+  const [expectedChecksum, setExpectedChecksum] = useState("");
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [verifyFor, setVerifyFor] = useState<Download | null>(null);
+  const [verifyText, setVerifyText] = useState("");
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<{ ok: boolean; actual: string; algo: string } | null>(null);
+  const [propsHashBusy, setPropsHashBusy] = useState(false);
   const [clipDetect, setClipDetect] = useState(() => localStorage.getItem("ridm-clipboard-detect") !== "0");
   const [clipPrompt, setClipPrompt] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -259,6 +282,7 @@ export default function App() {
   const [bridgeToken, setBridgeToken] = useState("");
   const [tokenCopied, setTokenCopied] = useState(false);
   useEffect(() => { invoke<string>("get_bridge_token").then(setBridgeToken).catch(() => {}); }, []);
+  useEffect(() => { isAutostartEnabled().then(setAutostart).catch(() => setAutostart(false)); }, []);
   const [speedLimit, setSpeedLimit] = useState(() => Number(localStorage.getItem("ridm-speed-limit") ?? 0));
   useEffect(() => { invoke("set_speed_limit", { kbps: speedLimit }).catch(() => {}); }, [speedLimit]);
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
@@ -300,10 +324,22 @@ export default function App() {
           prev.map((d) => {
             if (d.id !== id) return d;
             if (status === "completed") {
-              if (d.tempOverwrite) {
-                invoke("replace_file", { from: `${destDirOf(d, dirRef.current)}/${d.filename}.ridm-part`, to: `${destDirOf(d, dirRef.current)}/${d.filename}` }).catch((e) => alert(friendlyError(e, "finish replacing the file")));
-              }
-              void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
+              void (async () => {
+                let title = "Download complete";
+                try {
+                  if (d.tempOverwrite) {
+                    await invoke("replace_file", { from: `${destDirOf(d, dirRef.current)}/${d.filename}.ridm-part`, to: `${destDirOf(d, dirRef.current)}/${d.filename}` });
+                  }
+                  const algo = d.expectedChecksum ? checksumAlgoFor(d.expectedChecksum) : null;
+                  if (algo && d.expectedChecksum) {
+                    const actual = await invoke<string>("checksum_file", { path: `${destDirOf(d, dirRef.current)}/${d.filename}`, algo });
+                    const ok = actual.toLowerCase() === d.expectedChecksum.trim().toLowerCase();
+                    title = ok ? "Download complete, checksum verified" : "Checksum mismatch";
+                    setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, checksum: actual, checksumAlgo: algo, checksumStatus: ok ? "verified" as const : "mismatch" as const } : x));
+                  }
+                } catch (e) { alert(friendlyError(e, "finish the download")); }
+                try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title, body: d.filename }); } catch { /* notifications optional */ }
+              })();
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now(), cookie: undefined };
             }
             if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
@@ -342,11 +378,13 @@ export default function App() {
     const id = crypto.randomUUID();
     const when = scheduleWhen;
     const scheduled = when > Date.now();
+    const expected = expectedChecksum.trim().toLowerCase();
     setDownloads((prev) => [
-      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0, scheduledAt: scheduled ? when : undefined },
+      { id, url: trimmed, filename: "Probing...", size: null, supportsRange: false, downloaded: 0, status: "probing", speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0, scheduledAt: scheduled ? when : undefined, expectedChecksum: checksumAlgoFor(expected) ? expected : undefined },
       ...prev,
     ]);
     setUrl("");
+    setExpectedChecksum("");
     setSchedTime("");
     try {
       const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>("probe_url", { url: trimmed });
@@ -517,6 +555,23 @@ export default function App() {
     } finally {
       setRefreshBusy(false);
     }
+  }
+
+  async function verifyChecksum() {
+    if (!verifyFor) return;
+    const expected = verifyText.trim().toLowerCase();
+    const algo = checksumAlgoFor(expected);
+    if (!algo) return;
+    setVerifyBusy(true);
+    setVerifyResult(null);
+    try {
+      const actual = await invoke<string>("checksum_file", { path: `${destDirOf(verifyFor, dir)}/${verifyFor.filename}`, algo });
+      const ok = actual.toLowerCase() === expected;
+      setVerifyResult({ ok, actual, algo });
+      setDownloads((prev) => prev.map((x) => x.id === verifyFor.id ? { ...x, expectedChecksum: expected, checksum: actual, checksumAlgo: algo, checksumStatus: ok ? "verified" as const : "mismatch" as const } : x));
+    } catch (e) {
+      alert(friendlyError(e, "compute the checksum"));
+    } finally { setVerifyBusy(false); }
   }
 
   async function remove(d: Download, deleteFile: boolean) {
@@ -690,6 +745,23 @@ export default function App() {
                             <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${clipDetect ? "left-[22px]" : "left-0.5"}`} />
                           </button>
                         </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium">Start R-IDM when system starts</p>
+                            <p className="text-xs text-zinc-500 mt-0.5">Launch in the tray at login so scheduled downloads and browser capture are ready.</p>
+                          </div>
+                          <button role="switch" aria-checked={!!autostart} aria-label="Start R-IDM when system starts" disabled={autostart === null}
+                            onClick={async () => {
+                              const v = !autostart;
+                              try {
+                                if (v) await enableAutostart(); else await disableAutostart();
+                                setAutostart(await isAutostartEnabled());
+                              } catch (e) { showNotice(`Could not ${v ? "enable" : "disable"} start on boot. ${String(e)}`); }
+                            }}
+                            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${autostart ? "bg-[var(--ridm-accent)]" : "bg-zinc-300 dark:bg-zinc-700"}`}>
+                            <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${autostart ? "left-[22px]" : "left-0.5"}`} />
+                          </button>
+                        </div>
                         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
                           <p className="text-sm font-medium">Extension pairing code</p>
                           <p className="text-xs text-zinc-500 mt-0.5">Paste this into the R-IDM Chrome extension popup so it can send downloads to the app. Regenerating disconnects paired extensions until they get the new code.</p>
@@ -791,6 +863,15 @@ export default function App() {
                           className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600" />
                       </div>
                     )}
+                    {!batchMode && (
+                      <div className="mt-3">
+                        <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Expected checksum (optional)</label>
+                        <input value={expectedChecksum} onChange={(e) => setExpectedChecksum(e.target.value)}
+                          placeholder="SHA-256, SHA-1 or MD5 hash, verified automatically on completion" spellCheck={false}
+                          className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600" />
+                        {expectedChecksum.trim() && !checksumAlgoFor(expectedChecksum) && <p className="text-xs text-red-500 mt-1.5">Not a valid MD5 (32), SHA-1 (40) or SHA-256 (64) hex hash, it will be ignored.</p>}
+                      </div>
+                    )}
                     <div className="mt-4 grid grid-cols-2 gap-3">
                       <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3 min-w-0">
                         <p className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5"><RiFolderLine className="size-3.5" />Saving to</p>
@@ -854,6 +935,8 @@ export default function App() {
                   <p className="font-bold text-[15px] truncate">{d.filename}</p>
                   <p className="text-xs text-zinc-500 truncate mt-0.5">
                     {fmt(d.size)} · {cat}{host ? ` · ${host}` : ""}{d.completedAt ? ` · ${new Date(d.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}
+                    {d.checksumStatus === "verified" && <span className="ml-2 font-semibold text-emerald-500">✓ {algoLabel(d.checksumAlgo)} verified</span>}
+                    {d.checksumStatus === "mismatch" && <span className="ml-2 font-semibold text-red-500">Checksum mismatch</span>}
                   </p>
                 </div>
                 <button onClick={(e) => { e.stopPropagation(); openFile(); }}
@@ -872,7 +955,8 @@ export default function App() {
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
                     onCopyPath={() => navigator.clipboard.writeText(`${destDirOf(d, dir)}/${d.filename}`)}
                     onRename={() => { setRenaming(d); setRenameText(d.filename); }}
-                    onRedownload={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, downloaded: 0, segments: [], status: "queued" as Status } : x)); }}
+                    onRedownload={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, downloaded: 0, segments: [], status: "queued" as Status, checksumStatus: undefined, checksum: undefined } : x)); }}
+                    onVerifyChecksum={() => { setVerifyFor(d); setVerifyText(d.expectedChecksum ?? ""); setVerifyResult(null); }}
                     onProperties={() => setPropsFor(d)} />
                 </div>
               </div>
@@ -1024,8 +1108,51 @@ export default function App() {
               <div className="flex justify-between gap-4"><dt className="text-zinc-500">Segments</dt><dd>{propsFor.segments.length || segments}</dd></div>
               <div><dt className="text-zinc-500 mb-0.5">Save path</dt><dd className="break-all text-xs">{destDirOf(propsFor, dir)}/{propsFor.filename}</dd></div>
               <div><dt className="text-zinc-500 mb-0.5">URL</dt><dd className="break-all text-xs">{propsFor.url}</dd></div>
+              <div>
+                <dt className="text-zinc-500 mb-0.5">SHA-256</dt>
+                <dd className="break-all text-xs font-mono">{propsFor.checksumAlgo === "sha256" && propsFor.checksum ? propsFor.checksum : "Not computed yet"}</dd>
+                <div className="flex gap-2 mt-2">
+                  <Button variant="secondary" disabled={propsHashBusy} onClick={async () => {
+                    setPropsHashBusy(true);
+                    try {
+                      const hash = await invoke<string>("checksum_file", { path: `${destDirOf(propsFor, dir)}/${propsFor.filename}`, algo: "sha256" });
+                      setDownloads((prev) => prev.map((x) => x.id === propsFor.id ? { ...x, checksum: hash, checksumAlgo: "sha256" } : x));
+                      setPropsFor({ ...propsFor, checksum: hash, checksumAlgo: "sha256" });
+                    } catch (e) { alert(friendlyError(e, "compute the checksum")); }
+                    finally { setPropsHashBusy(false); }
+                  }}>{propsHashBusy ? "Computing..." : "Compute"}</Button>
+                  {propsFor.checksumAlgo === "sha256" && propsFor.checksum && (
+                    <Button variant="secondary" onClick={() => navigator.clipboard.writeText(propsFor.checksum!)}>Copy</Button>
+                  )}
+                </div>
+                {propsFor.expectedChecksum && <p className="text-xs mt-2 break-all"><span className="text-zinc-500">Expected {algoLabel(checksumAlgoFor(propsFor.expectedChecksum) ?? undefined)}:</span> <span className="font-mono">{propsFor.expectedChecksum}</span>{propsFor.checksumStatus && <span className={`ml-2 font-semibold ${propsFor.checksumStatus === "verified" ? "text-emerald-500" : "text-red-500"}`}>{propsFor.checksumStatus === "verified" ? "Verified" : "Mismatch"}</span>}</p>}
+              </div>
             </dl>
             <div className="flex justify-end mt-4"><Button variant="secondary" onClick={() => setPropsFor(null)}>Close</Button></div>
+          </div>
+        </div>
+      )}
+      {verifyFor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => !verifyBusy && setVerifyFor(null)}>
+          <div className="w-[500px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold mb-1">Verify checksum</h3>
+            <p className="text-sm text-zinc-500 mb-3 break-all">Paste the expected hash for <span className="font-medium text-zinc-700 dark:text-zinc-300">{verifyFor.filename}</span>. MD5, SHA-1 and SHA-256 are detected by length.</p>
+            <input value={verifyText} onChange={(e) => { setVerifyText(e.target.value); setVerifyResult(null); }} autoFocus
+              placeholder="Expected hash" spellCheck={false}
+              onKeyDown={(e) => { if (e.key === "Enter" && checksumAlgoFor(verifyText) && !verifyBusy) verifyChecksum(); }}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:border-[var(--ridm-accent)]" />
+            {verifyText.trim() && !checksumAlgoFor(verifyText) && <p className="text-xs text-red-500 mt-1.5">Not a valid MD5 (32), SHA-1 (40) or SHA-256 (64) hex hash.</p>}
+            {verifyResult && (
+              <div className={`mt-3 rounded-xl px-3.5 py-2.5 text-xs border ${verifyResult.ok ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 border-red-500/25 text-red-600 dark:text-red-400"}`}>
+                <p className="font-semibold text-sm">{verifyResult.ok ? `✓ ${algoLabel(verifyResult.algo)} matches` : `${algoLabel(verifyResult.algo)} mismatch`}</p>
+                <p className="mt-1.5 break-all font-mono"><span className="font-sans font-medium">Expected:</span> {verifyText.trim().toLowerCase()}</p>
+                <p className="break-all font-mono"><span className="font-sans font-medium">Actual:</span> {verifyResult.actual}</p>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 mt-4">
+              <Button variant="secondary" onClick={() => setVerifyFor(null)}>Close</Button>
+              <Button onClick={verifyChecksum} disabled={!checksumAlgoFor(verifyText) || verifyBusy}>{verifyBusy ? "Computing..." : "Verify"}</Button>
+            </div>
           </div>
         </div>
       )}

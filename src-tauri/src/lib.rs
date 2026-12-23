@@ -411,6 +411,41 @@ fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
     });
 }
 
+
+/// Stream a file through a hash (SHA-256 / SHA-1 / MD5) without loading
+/// it into memory. Runs on a blocking thread so the UI never freezes.
+fn hash_file(path: &std::path::Path, algo: &str) -> Result<String, String> {
+    use sha1::Digest as _;
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 65536];
+    macro_rules! run {
+        ($h:expr) => {{
+            let mut h = $h;
+            loop {
+                let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+                if n == 0 { break; }
+                h.update(&buf[..n]);
+            }
+            h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
+        }};
+    }
+    Ok(match algo {
+        "sha256" => run!(sha2::Sha256::new()),
+        "sha1" => run!(sha1::Sha1::new()),
+        "md5" => run!(md5::Md5::new()),
+        _ => return Err(format!("Unsupported checksum algorithm: {algo}")),
+    })
+}
+
+#[tauri::command]
+async fn checksum_file(path: String, algo: String) -> Result<String, String> {
+    let dest = safe_dest(&path).ok_or("Invalid file path")?;
+    tokio::task::spawn_blocking(move || hash_file(&dest, &algo))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn default_download_dir() -> String {
     let home = std::env::var("HOME")
@@ -426,6 +461,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             use tauri::menu::{Menu, MenuItem};
             use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -489,7 +525,8 @@ pub fn run() {
             default_download_dir,
             get_bridge_token,
             regenerate_bridge_token,
-            refresh_resume_url
+            refresh_resume_url,
+            checksum_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -497,7 +534,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod bridge_tests {
-    use super::{build_headers, clean_referer, origin_allowed, rename_no_overwrite, token_matches};
+    use super::{build_headers, clean_referer, hash_file, origin_allowed, rename_no_overwrite, token_matches};
 
     #[test]
     fn rename_never_overwrites() {
@@ -547,6 +584,20 @@ mod bridge_tests {
         assert!(!origin_allowed(Some("https://evil.example")));
         assert!(!origin_allowed(Some("http://127.0.0.1:17322")));
         assert!(!origin_allowed(Some("null")));
+    }
+
+    #[test]
+    fn checksum_known_vectors() {
+        let dir = std::env::temp_dir().join(format!("ridm-hash-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("abc.txt");
+        std::fs::write(&f, b"abc").unwrap();
+        assert_eq!(hash_file(&f, "sha256").unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(hash_file(&f, "sha1").unwrap(), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(hash_file(&f, "md5").unwrap(), "900150983cd24fb0d6963f7d28e17f72");
+        assert!(hash_file(&f, "crc32").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
