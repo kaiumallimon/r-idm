@@ -27,13 +27,14 @@ later, capped with a strict speed limiter, and sorted automatically into
 category folders. A companion Chrome extension can capture browser downloads
 and hand them to R-IDM, including downloads that need you to be logged in.
 
-> **Project status:** R-IDM is young (current release: 0.4.0) and under active
+> **Project status:** R-IDM is young (current release: 0.5.0) and under active
 > development. It is usable for everyday HTTP/HTTPS downloads, but expect
 > rough edges, and please report the ones you find.
 
 ## Table of contents
 
 - [Features](#features)
+- [Performance](#performance)
 - [How it works](#how-it-works)
 - [Install](#install)
 - [Chrome extension](#chrome-extension)
@@ -64,8 +65,8 @@ and hand them to R-IDM, including downloads that need you to be logged in.
 - **Pause and resume** - resume state is saved as the download progresses, so
   pausing, closing the app, or even a crash does not lose finished pieces.
 - **Automatic retry** - a failed piece is retried up to 5 times with
-  exponential backoff, which also rides out temporary rate limiting
-  (HTTP 429) from servers.
+  jittered exponential backoff honoring Retry-After, which also rides out
+  temporary rate limiting (HTTP 429/503) from servers.
 - **Strict speed limiter** - cap total download speed across all running
   downloads combined (512 KB/s, 1, 2, 5 or 10 MB/s, or unlimited). The cap is
   a leaky bucket with no bursting, so the limit you set is the limit you get.
@@ -141,6 +142,16 @@ and hand them to R-IDM, including downloads that need you to be logged in.
 - **Safe fallback** - if R-IDM is not running, capture is switched off in
   the extension popup, or the extension is not paired yet, Chrome downloads
   normally. Nothing breaks.
+
+## Performance
+
+v0.5.0 reworked the download path: progress events throttled to one per
+250 ms, a single buffered positional writer, one resume-state writer that
+syncs data before marking pieces done, cancellable workers with no orphans,
+30 s stall detection, and capture windows that are destroyed on close
+instead of leaving WebView processes behind. A repeatable local benchmark
+lives in `scripts/bench.py`; baseline and current numbers are recorded in
+[docs/performance.md](docs/performance.md).
 
 ## How it works
 

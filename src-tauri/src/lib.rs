@@ -194,6 +194,7 @@ async fn probe_url(url: String, cookie: Option<String>, referer: Option<String>,
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn start_download(
     app: tauri::AppHandle,
     controls: tauri::State<'_, Controls>,
@@ -413,10 +414,10 @@ fn rename_no_overwrite(from: &std::path::Path, to: &std::path::Path) -> Result<(
     if from == to {
         return Ok(());
     }
-    if let (Ok(a), Ok(b)) = (from.canonicalize(), to.canonicalize()) {
-        if a == b {
-            return Ok(());
-        }
+    if let (Ok(a), Ok(b)) = (from.canonicalize(), to.canonicalize())
+        && a == b
+    {
+        return Ok(());
     }
     if to.symlink_metadata().is_ok() {
         return Err("A file with that name already exists".to_string());
@@ -535,11 +536,11 @@ fn read_bridge_request<R: std::io::Read>(reader: &mut R) -> Result<String, Bridg
     let mut needed: Option<usize> = None;
 
     loop {
-        if let Some(total) = needed {
-            if buf.len() >= total {
-                buf.truncate(total);
-                return Ok(String::from_utf8_lossy(&buf).to_string());
-            }
+        if let Some(total) = needed
+            && buf.len() >= total
+        {
+            buf.truncate(total);
+            return Ok(String::from_utf8_lossy(&buf).to_string());
         }
         let n = match reader.read(&mut chunk) {
             Ok(0) => {
@@ -656,8 +657,8 @@ fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
                     let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
                     #[derive(serde::Deserialize)]
                     struct In { url: String, filename: Option<String>, cookie: Option<String>, referer: Option<String>, #[serde(rename = "userAgent")] user_agent: Option<String> }
-                    if let Ok(input) = serde_json::from_str::<In>(body) {
-                        if input.url.starts_with("http://") || input.url.starts_with("https://") {
+                    if let Ok(input) = serde_json::from_str::<In>(body)
+                        && (input.url.starts_with("http://") || input.url.starts_with("https://")) {
                             let label = format!("capture-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
                             let mut q = format!("capture.html?url={}", urlencoding(&input.url));
                             if let Some(f) = &input.filename { q.push_str(&format!("&filename={}", urlencoding(&ridm_engine::sanitize_filename(f)))); }
@@ -676,7 +677,6 @@ fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
                             respond("200 OK", "{\"ok\":true}");
                             return;
                         }
-                    }
                     respond("400 Bad Request", "{\"ok\":false}");
                     return;
                 }
@@ -785,11 +785,11 @@ pub fn run() {
             // Only the main window hides to the tray. Capture windows
             // must be destroyed on close: hiding them kept a WebView2
             // process (and its memory) alive per captured download.
-            if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                api.prevent_close();
+                let _ = window.hide();
             }
         })
         .manage(Controls::default())

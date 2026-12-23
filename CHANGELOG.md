@@ -3,23 +3,32 @@
 All notable changes to R-IDM are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-23
 
-Download-path performance and reliability work (see docs/performance.md).
+Download-path performance and reliability release (see docs/performance.md).
+Progress events drop about 50x in the local benchmark, engine memory stays
+flat around 33 MB, and capture windows no longer leave WebView processes
+behind.
+
+### Added
+- Repeatable local benchmark (`scripts/bench.py`) with the v0.4.0 baseline
+  recorded before optimizing, plus `docs/performance.md` results
+- Free-space check before a download starts, with a clear error when the
+  disk cannot hold the file
 
 ### Changed
 - Piece retries honor Retry-After on 429/503 and use jittered exponential backoff instead of fixed multi-second sleeps
 - The download list persists on status changes and at most every 5 seconds during progress, instead of serializing to localStorage on every progress tick
-- Downloads fail fast with a clear message when the disk cannot hold the file, and the output file is marked sparse on Windows so scattered piece writes do not trigger NTFS zero-filling
+- The output file is marked sparse on Windows so scattered piece writes do not trigger NTFS zero-filling
 - Servers that omit Accept-Ranges on HEAD are confirmed with a 1-byte Range GET instead of forcing one connection; every 206 Content-Range is validated against the requested piece; piece requests use the resolved final URL
 - Resume state is persisted by one writer task, batched to once per second, syncing file data before marking pieces done, with unique temp files and surfaced errors; existing .ridm.json format unchanged
 - Downloads write through one positional writer thread with 256 KiB buffered blocks and a bounded channel for backpressure; the file is opened once instead of per piece through tokio::fs
+
+### Fixed
 - Stalled connections now fail after 30 s without bytes instead of hanging forever, and single-connection pause also lands during a stall
 - Workers run in a JoinSet with a cancellation token: pause or the first error cancels and joins every worker before status is reported, so retries never overlap orphaned writers; pause lands even during a server stall
 - Progress events are throttled to one per 250 ms per download from a single reporter (final state always delivered), and the segment strip uses per-bucket counters instead of scanning all pieces per chunk
 - Capture windows are destroyed on close instead of hidden; only the main window hides to the tray, so each captured download no longer leaves a WebView process behind
-- Added a repeatable local benchmark (`scripts/bench.py`) and recorded
-  the v0.4.0 baseline before optimizing
 
 ## [0.4.0] - 2026-12-23
 
