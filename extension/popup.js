@@ -16,6 +16,7 @@ let appRunning = null;
 const DECISIONS = {
   captured: "captured",
   "skipped-non-http": "skipped, not an http(s) link",
+  "skipped-own-extension": "skipped, started by R-IDM extension",
   "toggle-off": "skipped, capture is off",
   pairing: "not captured, pairing required",
   "bridge-error": "not captured, app unreachable",
