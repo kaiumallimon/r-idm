@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { RiAddLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
@@ -15,22 +15,36 @@ export interface CommandBarProps {
 /** design.md s6: title, 48px pill input (radius 24), Add, Settings; gap 10. */
 export function CommandBar({ value, onValue, onSubmitUrl, onAdd, settingsTrigger, inputRef }: CommandBarProps) {
   const headerRef = useRef<HTMLElement>(null);
-  const [scrolled, setScrolled] = useState(false);
+  const fadeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const scroller = headerRef.current?.closest(".ridm-scroll");
     if (!scroller) return;
-    const update = () => setScrolled(scroller.scrollTop > 4);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const t = Math.min(Math.max(scroller.scrollTop, 0) / 72, 1);
+      const opacity = t * t * (3 - 2 * t); // smoothstep
+      if (fadeRef.current) fadeRef.current.style.opacity = String(opacity);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
     update();
-    scroller.addEventListener("scroll", update, { passive: true });
-    return () => scroller.removeEventListener("scroll", update);
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (
     <header ref={headerRef} className="sticky top-0 z-20 px-5 pt-5 pb-14 -mb-10 select-none">
       <div
+        ref={fadeRef}
         aria-hidden
-        className={"pointer-events-none absolute inset-0 bg-gradient-to-b from-ridm-ground via-ridm-ground/95 via-60% to-transparent transition-opacity duration-[180ms] motion-reduce:transition-none " + (scrolled ? "opacity-100" : "opacity-0")}
+        style={{ opacity: 0 }}
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ridm-ground via-ridm-ground/95 via-60% to-transparent"
       />
       <div className="relative flex items-center gap-2.5">
       <h1 className="me-2 shrink-0">
