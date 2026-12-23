@@ -10,10 +10,11 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { CATEGORY_EXTS, categoryDir, categoryOf } from "./categories";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine, RiImageLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "scheduled" | "downloading" | "paused" | "completed" | "failed";
@@ -158,24 +159,12 @@ function RowMenu({ onOpenFolder, onDelete, showFolder, onCopyUrl, onCopyPath, on
   );
 }
 
-const CATEGORY_EXTS: Record<string, string[]> = {
-  Video: ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "ts"],
-  Music: ["mp3", "flac", "wav", "m4a", "ogg"],
-  Documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"],
-  Programs: ["exe", "msi", "dmg", "deb", "rpm", "AppImage", "apk", "iso", "img"],
-  Compressed: ["zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst"],
-};
-function categoryDir(base: string, filename: string) {
-  const ext = filename.split(".").pop() ?? "";
-  const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].includes(ext));
-  return cat ? `${base}/${cat}` : base;
-}
 function FileIcon({ filename, completed }: { filename: string; completed: boolean }) {
-  const ext = (filename.split(".").pop() ?? "").toLowerCase();
-  const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].map((e) => e.toLowerCase()).includes(ext));
+  const cat = categoryOf(filename);
   const conf: Record<string, [typeof RiFileLine, string]> = {
     Video: [RiFilmLine, "bg-violet-500/15 text-violet-500"],
     Music: [RiMusicLine, "bg-pink-500/15 text-pink-500"],
+    Images: [RiImageLine, "bg-teal-500/15 text-teal-500"],
     Documents: [RiFileTextLine, "bg-blue-500/15 text-blue-500"],
     Programs: [RiWindowLine, "bg-amber-500/15 text-amber-500"],
     Compressed: [RiArchiveLine, "bg-orange-500/15 text-orange-500"],
@@ -397,20 +386,17 @@ export default function App() {
 
   const categories: Record<string, string[]> = {
     All: [],
-    Downloading: [],
+    Unfinished: [],
     Completed: [],
     ...CATEGORY_EXTS,
     Others: [],
   };
   const inCategory = (d: Download, c: string) => {
     if (c === "All") return true;
-    if (c === "Downloading") return d.status === "downloading" || d.status === "paused" || d.status === "scheduled" || d.status === "queued";
+    if (c === "Unfinished") return ["downloading", "paused", "scheduled", "queued", "ready", "probing"].includes(d.status);
     if (c === "Completed") return d.status === "completed";
-    const ext = d.filename.split(".").pop() ?? "";
-    if (c === "Others") {
-      return !["Video", "Music", "Documents", "Programs", "Compressed"].some((k) => categories[k].includes(ext));
-    }
-    return categories[c].includes(ext);
+    if (c === "Others") return categoryOf(d.filename) === null;
+    return categoryOf(d.filename) === c;
   };
   const statusOrder: Record<Status, number> = {
     downloading: 0, probing: 1, ready: 2, queued: 3,
@@ -430,8 +416,8 @@ export default function App() {
         <nav className="space-y-1">
           {Object.keys(categories).map((c) => {
             const Icon = {
-              All: RiAppsLine, Downloading: RiDownloadLine, Completed: RiCheckLine,
-              Video: RiFilmLine, Music: RiMusicLine, Documents: RiFileTextLine,
+              All: RiAppsLine, Unfinished: RiDownloadLine, Completed: RiCheckLine,
+              Video: RiFilmLine, Music: RiMusicLine, Images: RiImageLine, Documents: RiFileTextLine,
               Programs: RiWindowLine, Compressed: RiArchiveLine, Others: RiMoreLine, RiMore2Line,
             }[c] ?? RiAppsLine;
             return (
@@ -644,8 +630,7 @@ export default function App() {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           if (d.status === "completed") {
-            const ext = (d.filename.split(".").pop() ?? "").toLowerCase();
-            const cat = Object.keys(CATEGORY_EXTS).find((c) => CATEGORY_EXTS[c].map((e) => e.toLowerCase()).includes(ext)) ?? "Others";
+            const cat = categoryOf(d.filename) ?? "Others";
             let host = "";
             try { host = new URL(d.url).hostname; } catch { /* ignore */ }
             const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))
