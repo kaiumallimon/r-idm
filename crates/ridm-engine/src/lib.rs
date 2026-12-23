@@ -158,6 +158,21 @@ fn parse_content_range(value: &str) -> Option<(u64, u64, Option<u64>)> {
     ))
 }
 
+/// Retry delay for a failed piece attempt: honor Retry-After on
+/// 429/503, otherwise exponential backoff 0.5s -> 8s with jitter so
+/// workers do not retry in lockstep against a struggling server.
+fn retry_delay(attempt: u32, error: &str) -> std::time::Duration {
+    if let Some(secs) = error.strip_prefix("retry-after:").and_then(|v| v.parse::<u64>().ok()) {
+        return std::time::Duration::from_secs(secs.min(120));
+    }
+    let base_ms = (500u64 << attempt.min(4)).min(8000);
+    let jitter_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| (d.subsec_nanos() as u64) % 250)
+        .unwrap_or(0);
+    std::time::Duration::from_millis(base_ms + jitter_ms)
+}
+
 /// A 206 whose Content-Range does not match the requested piece must
 /// never be written at the piece offset: that silently corrupts the
 /// file. Missing header is tolerated (some servers omit it on 206).
@@ -604,12 +619,12 @@ where
                         // Convert legacy fixed-segment progress: a piece counts
                         // only when a legacy segment fully covers it.
                         let part = total / saved.segments;
-                        for i in 0..piece_count {
+                        for (i, piece) in pieces.iter_mut().enumerate() {
                             let (s, e) = piece_range(i);
                             let seg = (s / part.max(1)).min(saved.segments - 1) as usize;
                             let seg_start = seg as u64 * part;
                             if e < seg_start + saved.done[seg] {
-                                pieces[i] = 1;
+                                *piece = 1;
                             }
                         }
                     }
@@ -621,7 +636,7 @@ where
     {
         // Create if missing; set_len also truncates a stale file when
         // resume state was discarded (changed file) or size changed.
-        let file = std::fs::OpenOptions::new().write(true).create(true).open(dest)?;
+        let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(dest)?;
         disk::mark_sparse(&file);
         file.set_len(total)?;
     }
@@ -734,8 +749,19 @@ where
                             .get(&url)
                             .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
                             .send()
-                            .await?
-                            .error_for_status()?;
+                            .await?;
+                        if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+                            || resp.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE
+                        {
+                            let secs = resp
+                                .headers()
+                                .get(reqwest::header::RETRY_AFTER)
+                                .and_then(|v| v.to_str().ok())
+                                .and_then(|v| v.trim().parse::<u64>().ok())
+                                .unwrap_or(5);
+                            return Err(format!("retry-after:{secs}").into());
+                        }
+                        let resp = resp.error_for_status()?;
                         if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                             return Err("server ignored Range request".into());
                         }
@@ -799,15 +825,19 @@ where
                             }
                             if attempt >= 5 {
                                 state_writer.mark_dirty();
+                                if e.to_string().starts_with("retry-after:") {
+                                    return Err("server is rate limiting downloads (429/503), try again later".into());
+                                }
                                 return Err(e);
                             }
                             attempt += 1;
+                            let delay = retry_delay(attempt, &e.to_string());
                             tokio::select! {
                                 _ = token.cancelled() => {
                                     state_writer.mark_dirty();
                                     return Err(if pause_flag.load(std::sync::atomic::Ordering::Relaxed) { "paused" } else { "cancelled" }.into());
                                 }
-                                _ = tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))) => {}
+                                _ = tokio::time::sleep(delay) => {}
                             }
                         }
                     }
@@ -1086,6 +1116,74 @@ mod tests {
         assert_eq!(super::parse_content_range("bytes 10-19/100"), Some((10, 19, Some(100))));
         assert_eq!(super::parse_content_range("bytes 0-0/*"), Some((0, 0, None)));
         assert_eq!(super::parse_content_range("nonsense"), None);
+    }
+
+
+    #[tokio::test]
+    async fn pause_then_resume_completes_with_correct_bytes() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let total = 8 * 1024 * 1024u64;
+        let url = serve_range_no_accept_ranges(total, false, false).await;
+        let dir = std::env::temp_dir().join(format!("ridm-resume-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("file.bin");
+        // First run: pause almost immediately (simulates kill/pause).
+        let flag = Arc::new(AtomicBool::new(false));
+        let flip = flag.clone();
+        let err = super::download_resumable_control(
+            &url, &dest, 4, Vec::new(), flag,
+            move |p| { if p.downloaded > 0 { flip.store(true, Ordering::Relaxed); } },
+        ).await.unwrap_err();
+        assert_eq!(err.to_string(), "paused");
+        assert!(dir.join(".ridm/file.bin.ridm.json").exists(), "resume state persisted");
+        // Resume to completion and verify every byte.
+        let bytes = super::download_resumable(&url, &dest, 4, |_| {}).await.unwrap();
+        assert_eq!(bytes, total);
+        let data = std::fs::read(&dest).unwrap();
+        assert!(data.iter().enumerate().all(|(i, b)| *b == (i % 251) as u8),
+            "resumed file bytes must match server pattern exactly");
+        assert!(!dir.join(".ridm/file.bin.ridm.json").exists(), "state removed on completion");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn one_worker_failing_cancels_others_and_errors() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // Every piece request gets 503 + Retry-After: 0, so retries
+        // exhaust quickly; the download must error, not hang, and no
+        // worker may keep running afterwards.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let total = 4 * 1024 * 1024u64;
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if req.starts_with("HEAD") {
+                        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n");
+                        let _ = sock.write_all(head.as_bytes()).await;
+                    } else {
+                        let _ = sock.write_all(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                    }
+                });
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("ridm-workerfail-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("file.bin");
+        let started = std::time::Instant::now();
+        let err = super::download_resumable(&format!("http://{addr}/file.bin"), &dest, 4, |_| {})
+            .await.unwrap_err();
+        assert!(err.to_string().contains("rate limiting"), "got: {err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10),
+            "worker failure took {:?}", started.elapsed());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

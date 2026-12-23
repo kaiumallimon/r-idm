@@ -35,7 +35,7 @@ impl PositionalWriter {
     /// Open (create/truncate handled by caller via set_len) and spawn
     /// the writer thread. The thread exits when all senders drop.
     pub fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        let mut file = std::fs::OpenOptions::new().write(true).create(true).open(path)?;
+        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)?;
         let (tx, mut rx) = mpsc::channel::<Msg>(CHANNEL_CAPACITY);
         let error = Arc::new(Mutex::new(None));
         let thread_error = error.clone();

@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [
 Download-path performance and reliability work (see docs/performance.md).
 
 ### Changed
+- Piece retries honor Retry-After on 429/503 and use jittered exponential backoff instead of fixed multi-second sleeps
+- The download list persists on status changes and at most every 5 seconds during progress, instead of serializing to localStorage on every progress tick
 - Downloads fail fast with a clear message when the disk cannot hold the file, and the output file is marked sparse on Windows so scattered piece writes do not trigger NTFS zero-filling
 - Servers that omit Accept-Ranges on HEAD are confirmed with a 1-byte Range GET instead of forcing one connection; every 206 Content-Range is validated against the requested piece; piece requests use the resolved final URL
 - Resume state is persisted by one writer task, batched to once per second, syncing file data before marking pieces done, with unique temp files and surfaced errors; existing .ridm.json format unchanged
