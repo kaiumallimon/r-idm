@@ -282,7 +282,7 @@ export default function App() {
               selectedId={selectedId}
               onSelect={onSelect}
             />
-            <FilterPills category={category} allCount={downloads.length} onCategory={(c) => { setCategory(c); setShowAll(false); }} />
+            <div className="pt-2"><FilterPills category={category} allCount={downloads.length} onCategory={(c) => { setCategory(c); setShowAll(false); }} /></div>
             {sectionItems.length === 0 && topIds.length === 0 ? (
               <p className="rounded-[18px] bg-ridm-surface px-4 py-5 text-ridm-body text-ridm-muted">
                 No downloads match{searchText ? ` "${searchText}"` : ""} in {category}.
