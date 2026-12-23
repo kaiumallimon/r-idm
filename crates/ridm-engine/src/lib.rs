@@ -98,25 +98,82 @@ fn header_str(
     headers.get(name).and_then(|v| v.to_str().ok()).map(|s| s.to_string())
 }
 
+
+/// Reduce an untrusted filename (Content-Disposition, URL, browser bridge)
+/// to a safe basename that can never escape the download directory.
+/// Strips directory components for both `/` and `\\`, drive/UNC prefixes,
+/// control characters and Windows-reserved characters/names, leading dots
+/// (no hidden files, no `..`), and trailing dots/spaces. Falls back to
+/// "download" when nothing usable remains. Caps length at 200 chars,
+/// preserving the extension.
+pub fn sanitize_filename(name: &str) -> String {
+    // Basename only: last non-empty segment split on either separator.
+    // This kills ../../, absolute paths, C:\\ and \\\\server\\share prefixes.
+    let base = name
+        .split(['/', '\\'])
+        .rev()
+        .find(|seg| !seg.trim().is_empty())
+        .unwrap_or("");
+    // Drop control chars (incl. NUL); replace Windows-reserved chars.
+    let cleaned: String = base
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') { '_' } else { c })
+        .collect();
+    // No leading dots/spaces (hidden files, "." / ".."), no trailing
+    // dots/spaces (Windows strips them, which can change the name).
+    let trimmed = cleaned.trim().trim_start_matches('.').trim();
+    let trimmed = trimmed.trim_end_matches(['.', ' ']);
+    if trimmed.is_empty() {
+        return "download".to_string();
+    }
+    // Windows reserved device names, with or without extension.
+    let stem = trimmed.split('.').next().unwrap_or("");
+    let reserved = matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON" | "PRN" | "AUX" | "NUL"
+            | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
+            | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
+    );
+    let name = if reserved { format!("_{trimmed}") } else { trimmed.to_string() };
+    // Cap at 200 chars, preserving a short extension.
+    if name.chars().count() > 200 {
+        if let Some((stem, ext)) = name.rsplit_once('.') {
+            if !ext.is_empty() && ext.chars().count() <= 20 {
+                let keep = 200 - ext.chars().count() - 1;
+                let stem: String = stem.chars().take(keep).collect();
+                return format!("{}.{}", stem.trim_end_matches(['.', ' ']), ext);
+            }
+        }
+        return name.chars().take(200).collect::<String>().trim_end_matches(['.', ' ']).to_string();
+    }
+    name
+}
+
 fn filename_from(headers: &reqwest::header::HeaderMap, url: &str) -> String {
     if let Some(cd) = header_str(headers, reqwest::header::CONTENT_DISPOSITION) {
         for part in cd.split(';') {
             let part = part.trim();
+            // RFC 5987: filename*=UTF-8''percent-encoded-name
+            if let Some(name) = part.strip_prefix("filename*=") {
+                let name = name.trim().trim_matches('"');
+                let encoded = name.rsplit('\'').next().unwrap_or(name);
+                let decoded = percent_decode(encoded);
+                if !decoded.trim().is_empty() {
+                    return sanitize_filename(&decoded);
+                }
+            }
             if let Some(name) = part.strip_prefix("filename=") {
                 let name = name.trim_matches('"').trim();
                 if !name.is_empty() {
-                    return name.to_string();
+                    return sanitize_filename(&percent_decode(name));
                 }
             }
         }
     }
     let path = url.split('?').next().unwrap_or(url);
     let last = path.rsplit('/').next().unwrap_or("");
-    if last.is_empty() {
-        "download".to_string()
-    } else {
-        percent_decode(last)
-    }
+    sanitize_filename(&percent_decode(last))
 }
 
 fn percent_decode(s: &str) -> String {
@@ -510,4 +567,60 @@ where
         on_progress,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_filename;
+
+    #[test]
+    fn strips_unix_traversal() {
+        assert_eq!(sanitize_filename("../../etc/passwd"), "passwd");
+        assert_eq!(sanitize_filename("../../.config/autostart/x.desktop"), "x.desktop");
+        assert_eq!(sanitize_filename("/etc/passwd"), "passwd");
+    }
+
+    #[test]
+    fn strips_windows_traversal() {
+        assert_eq!(sanitize_filename("..\\..\\evil.exe"), "evil.exe");
+        assert_eq!(sanitize_filename("C:\\Windows\\evil.dll"), "evil.dll");
+        assert_eq!(sanitize_filename("\\\\server\\share\\file.zip"), "file.zip");
+    }
+
+    #[test]
+    fn dot_only_and_hidden_names() {
+        assert_eq!(sanitize_filename(".hidden"), "hidden");
+        assert_eq!(sanitize_filename("..."), "download");
+        assert_eq!(sanitize_filename(".."), "download");
+        assert_eq!(sanitize_filename(""), "download");
+        assert_eq!(sanitize_filename("  . .  "), "download");
+    }
+
+    #[test]
+    fn preserves_normal_names() {
+        assert_eq!(sanitize_filename("My File (final) v2.pdf"), "My File (final) v2.pdf");
+        assert_eq!(sanitize_filename("বাংলা গান.mp3"), "বাংলা গান.mp3");
+        assert_eq!(sanitize_filename("archive.tar.gz"), "archive.tar.gz");
+    }
+
+    #[test]
+    fn windows_reserved() {
+        assert_eq!(sanitize_filename("CON"), "_CON");
+        assert_eq!(sanitize_filename("nul.txt"), "_nul.txt");
+        assert_eq!(sanitize_filename("a<b>c:d\"e|f?g*h.txt"), "a_b_c_d_e_f_g_h.txt");
+        assert_eq!(sanitize_filename("file.txt...  "), "file.txt");
+    }
+
+    #[test]
+    fn control_chars_removed() {
+        assert_eq!(sanitize_filename("ev\0il\nname.txt"), "evilname.txt");
+    }
+
+    #[test]
+    fn long_names_capped_preserving_extension() {
+        let long = format!("{}.zip", "a".repeat(300));
+        let out = sanitize_filename(&long);
+        assert_eq!(out.chars().count(), 200);
+        assert!(out.ends_with(".zip"));
+    }
 }

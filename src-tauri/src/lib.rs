@@ -27,12 +27,31 @@ struct ProgressEvent {
     error: Option<String>,
 }
 
+
+/// Validate a frontend-supplied destination path: reject any `..`
+/// component (path traversal out of the chosen download directory) and
+/// basename-sanitize the final component. The parent directory itself is
+/// the user's chosen download folder plus category, so it is kept as-is.
+fn safe_dest(dest: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let path = PathBuf::from(dest);
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    let name = path.file_name().and_then(|n| n.to_str())?;
+    let safe = ridm_engine::sanitize_filename(name);
+    Some(match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(safe),
+        _ => PathBuf::from(safe),
+    })
+}
+
 #[tauri::command]
 async fn probe_url(url: String, cookie: Option<String>) -> Result<ProbeResult, String> {
     let headers = cookie.map(|c| vec![("Cookie".to_string(), c)]).unwrap_or_default();
     let p = ridm_engine::probe_with(&url, &headers).await.map_err(|e| e.to_string())?;
     Ok(ProbeResult {
-        filename: p.filename,
+        filename: ridm_engine::sanitize_filename(&p.filename),
         size: p.size,
         supports_range: p.supports_range,
         content_type: p.content_type,
@@ -50,7 +69,7 @@ async fn start_download(
     segments: u32,
     cookie: Option<String>,
 ) -> Result<(), String> {
-    let dest = PathBuf::from(dest);
+    let dest = safe_dest(&dest).ok_or("Invalid download path")?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -100,7 +119,7 @@ fn pause_download(controls: tauri::State<'_, Controls>, id: String) {
 
 #[tauri::command]
 fn delete_download(dest: String) -> Result<(), String> {
-    let path = PathBuf::from(&dest);
+    let path = safe_dest(&dest).ok_or("Invalid download path")?;
     let _ = std::fs::remove_file(&path);
     let state = path.parent().map(|p| p.join(".ridm")).unwrap_or_default().join(format!(
         "{}.ridm.json",
@@ -119,7 +138,9 @@ struct FileCheck {
 
 #[tauri::command]
 fn check_file(dest: String) -> FileCheck {
-    let path = PathBuf::from(&dest);
+    let Some(path) = safe_dest(&dest) else {
+        return FileCheck { exists: false, resumable: false, size: 0 };
+    };
     let meta = std::fs::metadata(&path).ok();
     let state = path.parent().map(|p| p.join(".ridm")).unwrap_or_default().join(format!(
         "{}.ridm.json",
@@ -134,6 +155,8 @@ fn check_file(dest: String) -> FileCheck {
 
 #[tauri::command]
 fn replace_file(from: String, to: String) -> Result<(), String> {
+    let from = safe_dest(&from).ok_or("Invalid download path")?;
+    let to = safe_dest(&to).ok_or("Invalid download path")?;
     std::fs::rename(&from, &to).map_err(|e| e.to_string())
 }
 
@@ -168,7 +191,7 @@ fn start_bridge(app: tauri::AppHandle) {
                         if input.url.starts_with("http://") || input.url.starts_with("https://") {
                             let label = format!("capture-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
                             let mut q = format!("capture.html?url={}", urlencoding(&input.url));
-                            if let Some(f) = &input.filename { q.push_str(&format!("&filename={}", urlencoding(f))); }
+                            if let Some(f) = &input.filename { q.push_str(&format!("&filename={}", urlencoding(&ridm_engine::sanitize_filename(f)))); }
                             if let Some(c) = &input.cookie { q.push_str(&format!("&cookie={}", urlencoding(c))); }
                             let _ = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(q.into()))
                                 .title("R-IDM")
