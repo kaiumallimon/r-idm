@@ -6,7 +6,7 @@ export function percentOf(d: Download): number | null {
 }
 
 export function speedParts(bytesPerSecond: number): { value: string; unit: string } {
-  const text = `${fmt(bytesPerSecond)}/s`;
+  const text = `${fmt(Math.max(0, bytesPerSecond))}/s`;
   const split = text.lastIndexOf(" ");
   return split > 0
     ? { value: text.slice(0, split), unit: text.slice(split + 1) }
