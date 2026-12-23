@@ -1,10 +1,12 @@
 mod cancel;
 mod progress;
+mod state;
 mod writer;
 
 use futures_util::StreamExt;
 use cancel::CancelToken;
 use progress::{BucketCounters, Reporter};
+use state::StateWriter;
 use writer::{PositionalWriter, WRITE_BUFFER};
 use std::path::Path;
 
@@ -474,9 +476,7 @@ pub fn refresh_resume_state(
     if last_modified.is_some() {
         state.last_modified = last_modified.map(str::to_string);
     }
-    let tmp = state_path.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_string(&state)?)?;
-    std::fs::rename(&tmp, &state_path)?;
+    state::write_state_atomic(&state_path, &serde_json::to_string(&state)?)?;
     Ok(true)
 }
 
@@ -594,13 +594,13 @@ where
     }
     let client = client_with(&headers, 15)?;
 
-    let save_state = {
+    let writer = PositionalWriter::open(dest)?;
+    let state_writer = {
         let pieces = pieces.clone();
-        let state_path = state_path.clone();
         let url = url.to_string();
         let etag = info.etag.clone();
         let last_modified = info.last_modified.clone();
-        move || {
+        StateWriter::spawn(state_path.clone(), writer.clone(), move || {
             let snapshot = ResumeState {
                 url: url.clone(),
                 total,
@@ -611,18 +611,13 @@ where
                 etag: etag.clone(),
                 last_modified: last_modified.clone(),
             };
-            let tmp = state_path.with_extension("tmp");
-            if std::fs::write(&tmp, serde_json::to_string(&snapshot).unwrap_or_default()).is_ok() {
-                let _ = std::fs::rename(&tmp, &state_path);
-            }
-        }
+            serde_json::to_string(&snapshot).unwrap_or_default()
+        })
     };
-    let save_state = std::sync::Arc::new(save_state);
 
     // Pause and first-error both cancel every worker; all workers are
     // joined before returning, so a retry can never overlap orphans
     // still writing to the same file.
-    let writer = PositionalWriter::open(dest)?;
     let token = CancelToken::new();
     let pause_watcher = {
         let token = token.clone();
@@ -652,7 +647,7 @@ where
         let reporter = reporter.clone();
         let buckets = buckets.clone();
         let pause_flag = pause_flag.clone();
-        let save_state = save_state.clone();
+        let state_writer = state_writer.clone();
         let token = token.clone();
         set.spawn(async move {
             loop {
@@ -726,23 +721,23 @@ where
                             buckets.add_range(start, end);
                             completed.fetch_add(len, std::sync::atomic::Ordering::Relaxed);
                             partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
-                            save_state();
+                            state_writer.mark_dirty();
                             break;
                         }
                         Err(e) => {
                             partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
                             if e.to_string() == "paused" || e.to_string() == "cancelled" {
-                                save_state();
+                                state_writer.mark_dirty();
                                 return Err(e);
                             }
                             if attempt >= 5 {
-                                save_state();
+                                state_writer.mark_dirty();
                                 return Err(e);
                             }
                             attempt += 1;
                             tokio::select! {
                                 _ = token.cancelled() => {
-                                    save_state();
+                                    state_writer.mark_dirty();
                                     return Err(if pause_flag.load(std::sync::atomic::Ordering::Relaxed) { "paused" } else { "cancelled" }.into());
                                 }
                                 _ = tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))) => {}
@@ -773,7 +768,9 @@ where
         }
     }
     pause_watcher.abort();
-    save_state();
+    // Persist final piece state (data synced first) before reporting
+    // pause/error; on success the state file is removed below.
+    let state_result = state_writer.flush().await;
     let done = completed.load(std::sync::atomic::Ordering::Relaxed);
     if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
         reporter.report_final(done, buckets.snapshot());
@@ -783,6 +780,7 @@ where
         reporter.report_final(done, buckets.snapshot());
         return Err(e);
     }
+    state_result?;
     writer.sync().await?;
     reporter.report_final(total, buckets.snapshot());
     let _ = std::fs::remove_file(&state_path);

@@ -11,6 +11,7 @@
 //! pieces done whose bytes never reached disk.
 
 use std::fs::File;
+#[cfg(not(unix))]
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -41,7 +42,7 @@ impl PositionalWriter {
         std::thread::Builder::new()
             .name("ridm-writer".into())
             .spawn(move || {
-                let mut record = |e: std::io::Error| {
+                let record = |e: std::io::Error| {
                     let mut slot = thread_error.lock().unwrap();
                     if slot.is_none() {
                         *slot = Some(e.to_string());

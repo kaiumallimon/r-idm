@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [
 Download-path performance and reliability work (see docs/performance.md).
 
 ### Changed
+- Resume state is persisted by one writer task, batched to once per second, syncing file data before marking pieces done, with unique temp files and surfaced errors; existing .ridm.json format unchanged
 - Downloads write through one positional writer thread with 256 KiB buffered blocks and a bounded channel for backpressure; the file is opened once instead of per piece through tokio::fs
 - Stalled connections now fail after 30 s without bytes instead of hanging forever, and single-connection pause also lands during a stall
 - Workers run in a JoinSet with a cancellation token: pause or the first error cancels and joins every worker before status is reported, so retries never overlap orphaned writers; pause lands even during a server stall
