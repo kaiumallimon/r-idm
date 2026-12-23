@@ -196,6 +196,26 @@ function destDirOf(d: Download, base: string): string {
   return d.saveDir ?? categoryDir(base, d.filename);
 }
 
+
+function numberedName(filename: string, n: number): string {
+  const compound = filename.match(/^(.*?)\.(tar\.(?:gz|bz2|xz|zst|lz4)|tgz)$/i);
+  let base = filename;
+  let ext = "";
+  if (compound) {
+    base = compound[1];
+    ext = `.${compound[2]}`;
+  } else {
+    const dot = filename.lastIndexOf(".");
+    if (dot > 0) {
+      base = filename.slice(0, dot);
+      ext = filename.slice(dot);
+    }
+  }
+  // file (1).zip colliding again becomes file (2).zip, not file (1) (1).zip.
+  base = base.replace(/ \(\d+\)$/, "");
+  return `${base} (${n})${ext}`;
+}
+
 function checksumAlgoFor(hash: string): string | null {
   const h = hash.trim().toLowerCase();
   if (!/^[0-9a-f]+$/.test(h)) return null;
@@ -409,7 +429,10 @@ export default function App() {
 
   // Batch/clipboard/drop add: probe each, queue respecting max concurrent
   // (the queue effect starts them), skip URLs already in the list.
-  async function addUrls(urls: string[], when = 0): Promise<{ added: number; skipped: number }> {
+  // Batch and multi-drop auto-number same-named files (file (1).zip) so
+  // they never stall on the duplicate dialog; clipboard single add keeps
+  // the dialog behaviour, like manual and capture adds.
+  async function addUrls(urls: string[], when = 0, autoNumber = false): Promise<{ added: number; skipped: number; renamed: number }> {
     const existing = new Set(downloadsRef.current.map((d) => d.url));
     const fresh = urls.filter((u) => !existing.has(u));
     const scheduled = when > Date.now();
@@ -419,15 +442,65 @@ export default function App() {
       lastTick: Date.now(), lastBytes: 0, scheduledAt: scheduled ? when : undefined,
     }));
     if (entries.length) setDownloads((prev) => [...entries, ...prev]);
-    await Promise.all(entries.map(async (entry) => {
+    const probes = await Promise.all(entries.map(async (entry) => {
       try {
         const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>("probe_url", { url: entry.url });
-        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "queued" } : d));
+        return { entry, probe, error: null as string | null };
       } catch (e) {
-        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: entry.url, status: "failed", error: String(e) } : d));
+        return { entry, probe: null, error: String(e) };
       }
     }));
-    return { added: entries.length, skipped: urls.length - fresh.length };
+    let renamed = 0;
+    if (autoNumber) {
+      // Assign names sequentially, in batch order, after parallel probing:
+      // collisions against the existing list, earlier batch entries, and
+      // files already on disk all get the next free number. Names are
+      // unique before anything is queued, so start() never dialogs.
+      const base = dirRef.current;
+      const entryIds = new Set(entries.map((e) => e.id));
+      const taken = new Set(
+        downloadsRef.current
+          .filter((d) => !entryIds.has(d.id) && d.filename !== "Probing...")
+          .map((d) => `${destDirOf(d, base)}/${d.filename}`.toLowerCase()),
+      );
+      // start() also clashes on bare filename against active downloads,
+      // whatever their folder, so those names are taken too.
+      const takenNames = new Set(
+        downloadsRef.current
+          .filter((d) => !entryIds.has(d.id) && ["downloading", "queued", "paused"].includes(d.status))
+          .map((d) => d.filename.toLowerCase()),
+      );
+      for (const { probe } of probes) {
+        if (!probe) continue;
+        let name = probe.filename;
+        const destOf = (n: string) => `${categoryDir(base, n)}/${n}`;
+        let clash = taken.has(destOf(name).toLowerCase()) || takenNames.has(name.toLowerCase());
+        if (!clash) {
+          const check = await invoke<{ exists: boolean }>("check_file", { dest: destOf(name) }).catch(() => ({ exists: false }));
+          clash = check.exists;
+        }
+        if (clash) {
+          for (let n = 1; ; n++) {
+            const candidate = numberedName(probe.filename, n);
+            if (taken.has(destOf(candidate).toLowerCase()) || takenNames.has(candidate.toLowerCase())) continue;
+            const check = await invoke<{ exists: boolean }>("check_file", { dest: destOf(candidate) }).catch(() => ({ exists: false }));
+            if (!check.exists) { name = candidate; break; }
+          }
+          renamed++;
+        }
+        probe.filename = name;
+        taken.add(destOf(name).toLowerCase());
+        takenNames.add(name.toLowerCase());
+      }
+    }
+    for (const { entry, probe, error } of probes) {
+      if (probe) {
+        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "queued" } : d));
+      } else {
+        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: entry.url, status: "failed", error: error ?? "Probe failed" } : d));
+      }
+    }
+    return { added: entries.length, skipped: urls.length - fresh.length, renamed };
   }
 
   function showNotice(msg: string) {
@@ -493,8 +566,8 @@ export default function App() {
         setUrl(urls[0]);
         setNewOpen(true);
       } else {
-        const { added, skipped } = await addUrls(urls);
-        showNotice(`Added ${added} download${added === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}.`);
+        const { added, skipped, renamed } = await addUrls(urls, 0, true);
+        showNotice(`Added ${added} download${added === 1 ? "" : "s"}${renamed ? `, renamed ${renamed} same-named` : ""}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}.`);
       }
     };
     window.addEventListener("dragenter", onEnter);
@@ -943,8 +1016,8 @@ export default function App() {
                         const { urls, invalid } = parseBatch(batchText);
                         const when = scheduleWhen;
                         setBatchText(""); setSchedTime(""); close();
-                        const { added, skipped } = await addUrls(urls, when);
-                        showNotice(`Added ${added} download${added === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}${invalid ? `, ${invalid} invalid line${invalid === 1 ? "" : "s"}` : ""}.`);
+                        const { added, skipped, renamed } = await addUrls(urls, when, true);
+                        showNotice(`Added ${added} download${added === 1 ? "" : "s"}${renamed ? `, renamed ${renamed} same-named` : ""}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}${invalid ? `, ${invalid} invalid line${invalid === 1 ? "" : "s"}` : ""}.`);
                       } else { addDownload(); close(); }
                     }} disabled={batchMode ? !parseBatch(batchText).urls.length : !url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{batchMode ? (scheduleWhen > Date.now() ? `Schedule ${parseBatch(batchText).urls.length} downloads` : `Add ${parseBatch(batchText).urls.length} downloads`) : scheduleWhen > Date.now() ? "Schedule download" : "Add download"}</button>
                   </div>
