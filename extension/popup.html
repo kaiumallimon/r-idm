@@ -1,13 +1,25 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><style>
-body{font-family:system-ui,sans-serif;width:240px;margin:0;padding:14px;background:#09090b;color:#fafafa}
+body{font-family:system-ui,sans-serif;width:260px;margin:0;padding:14px;background:#09090b;color:#fafafa}
 h1{font-size:15px;margin:0} .head{display:flex;align-items:center;gap:9px;margin-bottom:8px} .head img{width:32px;height:32px;border-radius:8px} p{font-size:12px;color:#a1a1aa;margin:0 0 12px}
 label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 #status{font-size:12px;margin-top:10px}
+.pair{margin-top:14px;padding-top:12px;border-top:1px solid #27272a}
+.pair p{margin:0 0 8px}
+.pair .row{display:flex;gap:6px}
+.pair input{flex:1;min-width:0;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#fafafa;padding:7px 9px;font-size:12px;outline:none}
+.pair input:focus{border-color:#10b981}
+.pair button{background:#10b981;color:#09090b;border:0;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer}
+#pairState{font-size:12px;margin-top:8px}
 </style></head><body>
 <div class="head"><img src="icons/icon128.png" alt="R-IDM"><h1>R-IDM</h1></div>
 <p>Downloads are sent to the R-IDM app when it is running.</p>
 <label><input type="checkbox" id="capture"> Capture downloads</label>
 <div id="status">Checking app...</div>
+<div class="pair">
+<p>Pairing code: open R-IDM Settings, copy the code, paste it here.</p>
+<div class="row"><input id="token" type="text" placeholder="Paste pairing code" autocomplete="off"><button id="save">Save</button></div>
+<div id="pairState"></div>
+</div>
 <script src="popup.js"></script>
 </body></html>

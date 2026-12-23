@@ -8,6 +8,90 @@ use tauri::{Emitter, Manager};
 #[derive(Default)]
 struct Controls(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
+/// Pairing token shared with the browser extension. The bridge rejects
+/// any /download request that does not present it, so local programs
+/// and web pages cannot push download dialogs into the app.
+struct BridgeToken {
+    token: Mutex<String>,
+    path: PathBuf,
+}
+
+fn generate_token() -> String {
+    use rand::RngCore;
+    let mut bytes = [0u8; 24];
+    rand::rng().fill_bytes(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn save_token(path: &PathBuf, token: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .write(true).create(true).truncate(true).mode(0o600).open(path)
+        {
+            let _ = f.write_all(token.as_bytes());
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = std::fs::write(path, token);
+    }
+}
+
+fn load_or_create_token(path: PathBuf) -> BridgeToken {
+    let existing = std::fs::read_to_string(&path)
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
+    let token = if existing.len() >= 32 {
+        existing
+    } else {
+        let t = generate_token();
+        save_token(&path, &t);
+        t
+    };
+    BridgeToken { token: Mutex::new(token), path }
+}
+
+fn token_matches(provided: Option<&str>, expected: &str) -> bool {
+    let Some(provided) = provided else { return false };
+    let (a, b) = (provided.as_bytes(), expected.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..a.len() {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
+/// Only browser-extension origins may talk to the bridge. Requests with
+/// no Origin (curl, local tools) still need the pairing token.
+fn origin_allowed(origin: Option<&str>) -> bool {
+    match origin {
+        None => true,
+        Some(o) => o.starts_with("chrome-extension://") || o.starts_with("moz-extension://"),
+    }
+}
+
+#[tauri::command]
+fn get_bridge_token(state: tauri::State<'_, Arc<BridgeToken>>) -> String {
+    state.token.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn regenerate_bridge_token(state: tauri::State<'_, Arc<BridgeToken>>) -> String {
+    let token = generate_token();
+    save_token(&state.path, &token);
+    *state.token.lock().unwrap() = token.clone();
+    token
+}
+
 #[derive(Serialize, Clone)]
 struct ProbeResult {
     filename: String,
@@ -164,7 +248,7 @@ fn replace_file(from: String, to: String) -> Result<(), String> {
 
 fn urlencoding(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 
-fn start_bridge(app: tauri::AppHandle) {
+fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
     std::thread::spawn(move || {
         let listener = match std::net::TcpListener::bind("127.0.0.1:17322") {
             Ok(l) => l,
@@ -173,17 +257,44 @@ fn start_bridge(app: tauri::AppHandle) {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
             let app = app.clone();
+            let bridge = bridge.clone();
             std::thread::spawn(move || {
                 use std::io::{Read, Write};
                 let mut buf = vec![0u8; 65536];
                 let n = stream.read(&mut buf).unwrap_or(0);
                 let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                let mut respond = |status: &str, body: &str| {
-                    let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, GET, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+                let header = |name: &str| -> Option<String> {
+                    req.lines().skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
+                        let (k, v) = l.split_once(':')?;
+                        if k.trim().eq_ignore_ascii_case(name) {
+                            Some(v.trim().to_string())
+                        } else {
+                            None
+                        }
+                    })
                 };
+                let origin = header("origin");
+                let cors = match &origin {
+                    Some(o) if origin_allowed(Some(o)) => {
+                        format!("Access-Control-Allow-Origin: {o}\r\n")
+                    }
+                    _ => String::new(),
+                };
+                let mut respond = |status: &str, body: &str| {
+                    let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{cors}Access-Control-Allow-Methods: POST, GET, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-RIDM-Token\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+                };
+                if !origin_allowed(origin.as_deref()) {
+                    respond("403 Forbidden", "{\"ok\":false,\"error\":\"origin not allowed\"}");
+                    return;
+                }
                 if req.starts_with("OPTIONS") { respond("204 No Content", ""); return; }
                 if req.starts_with("GET /ping") { respond("200 OK", "{\"app\":\"r-idm\"}"); return; }
                 if req.starts_with("POST /download") {
+                    let expected = bridge.token.lock().unwrap().clone();
+                    if !token_matches(header("x-ridm-token").as_deref(), &expected) {
+                        respond("401 Unauthorized", "{\"ok\":false,\"error\":\"pairing required\"}");
+                        return;
+                    }
                     let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
                     #[derive(serde::Deserialize)]
                     struct In { url: String, filename: Option<String>, cookie: Option<String> }
@@ -265,7 +376,12 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
-            start_bridge(app.handle().clone());
+            let token_path = app.path().app_data_dir()
+                .map(|d| d.join("bridge-token.txt"))
+                .unwrap_or_else(|_| PathBuf::from("bridge-token.txt"));
+            let bridge = Arc::new(load_or_create_token(token_path));
+            app.manage(bridge.clone());
+            start_bridge(app.handle().clone(), bridge);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -283,8 +399,34 @@ pub fn run() {
             delete_download,
             check_file,
             replace_file,
-            default_download_dir
+            default_download_dir,
+            get_bridge_token,
+            regenerate_bridge_token
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::{origin_allowed, token_matches};
+
+    #[test]
+    fn origin_rules() {
+        assert!(origin_allowed(None));
+        assert!(origin_allowed(Some("chrome-extension://abcdefghijklmnop")));
+        assert!(origin_allowed(Some("moz-extension://some-id")));
+        assert!(!origin_allowed(Some("https://evil.example")));
+        assert!(!origin_allowed(Some("http://127.0.0.1:17322")));
+        assert!(!origin_allowed(Some("null")));
+    }
+
+    #[test]
+    fn token_rules() {
+        assert!(token_matches(Some("abc123"), "abc123"));
+        assert!(!token_matches(Some("abc124"), "abc123"));
+        assert!(!token_matches(Some("abc12"), "abc123"));
+        assert!(!token_matches(None, "abc123"));
+        assert!(!token_matches(Some(""), "abc123"));
+    }
 }

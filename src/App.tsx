@@ -248,6 +248,9 @@ export default function App() {
   const [category, setCategory] = useState("All");
   const [theme, setTheme] = useState(() => localStorage.getItem("ridm-theme") ?? "dark");
   const [settingsPage, setSettingsPage] = useState("General");
+  const [bridgeToken, setBridgeToken] = useState("");
+  const [tokenCopied, setTokenCopied] = useState(false);
+  useEffect(() => { invoke<string>("get_bridge_token").then(setBridgeToken).catch(() => {}); }, []);
   const [speedLimit, setSpeedLimit] = useState(() => Number(localStorage.getItem("ridm-speed-limit") ?? 0));
   useEffect(() => { invoke("set_speed_limit", { kbps: speedLimit }).catch(() => {}); }, [speedLimit]);
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
@@ -501,6 +504,15 @@ export default function App() {
                               <SelectItem key={n} id={String(n)} textValue={String(label)}>{label}</SelectItem>
                             ))}
                           </Select>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+                          <p className="text-sm font-medium">Extension pairing code</p>
+                          <p className="text-xs text-zinc-500 mt-0.5">Paste this into the R-IDM Chrome extension popup so it can send downloads to the app. Regenerating disconnects paired extensions until they get the new code.</p>
+                          <div className="flex items-center gap-2 mt-3">
+                            <input readOnly value={bridgeToken} aria-label="Extension pairing code" className="flex-1 min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none" />
+                            <Button variant="secondary" onClick={() => { navigator.clipboard.writeText(bridgeToken); setTokenCopied(true); setTimeout(() => setTokenCopied(false), 1500); }}>{tokenCopied ? "Copied" : "Copy"}</Button>
+                            <Button variant="secondary" onClick={async () => setBridgeToken(await invoke<string>("regenerate_bridge_token"))}>Regenerate</Button>
+                          </div>
                         </div>
                         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
                           <div className="flex items-center gap-3 mb-2"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-9 rounded-[10px] hidden dark:block" /><p className="text-sm font-medium">About R-IDM</p></div>

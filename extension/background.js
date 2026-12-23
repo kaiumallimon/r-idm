@@ -6,12 +6,22 @@ async function sendToRidm(url, filename) {
     const cookies = await chrome.cookies.getAll({ url });
     if (cookies.length) cookie = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
   } catch { /* no cookie access */ }
+  const { ridmToken } = await chrome.storage.local.get({ ridmToken: "" });
+  if (!ridmToken) {
+    await chrome.storage.local.set({ lastError: "pairing" });
+    throw new Error("R-IDM pairing required");
+  }
   const res = await fetch(`${BRIDGE}/download`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-RIDM-Token": ridmToken },
     body: JSON.stringify({ url, filename: filename || null, cookie }),
   });
+  if (res.status === 401) {
+    await chrome.storage.local.set({ lastError: "pairing" });
+    throw new Error("R-IDM pairing required");
+  }
   if (!res.ok) throw new Error("R-IDM rejected the download");
+  await chrome.storage.local.remove("lastError");
 }
 
 chrome.runtime.onInstalled.addListener(() => {

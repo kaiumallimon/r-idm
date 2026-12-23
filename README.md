@@ -284,6 +284,8 @@ restarts.
   are the downloads you ask for.
 - **The extension bridge is localhost-only.** The app listens on
   `127.0.0.1:17322`, which is reachable only from your own machine.
+  It only accepts download requests from the paired extension, proven by a
+  pairing code shown in Settings, and rejects web-page origins.
 - **Cookies stay local.** When the extension passes site cookies to R-IDM,
   they travel over that localhost connection and are used only as a header on
   the request to the original download server, the same request your browser
