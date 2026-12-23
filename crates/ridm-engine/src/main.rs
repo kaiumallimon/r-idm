@@ -70,7 +70,7 @@ async fn main() {
         std::process::exit(2);
     }
     let dest = PathBuf::from(&args[2]);
-    let result = ridm_engine::download_single(&args[1], &dest, &Vec::new(), |p| {
+    let result = ridm_engine::download_single(&args[1], &dest, &Vec::new(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), |p| {
         match p.total {
             Some(total) if total > 0 => {
                 let pct = p.downloaded as f64 * 100.0 / total as f64;

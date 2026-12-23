@@ -197,11 +197,13 @@ fn percent_decode(s: &str) -> String {
 }
 
 /// Download `url` to `dest` over a single connection, reporting progress.
-/// Phase 1.1: no resume, no segments yet (1.3/1.4).
+/// No resume without Range support, but pause flag and speed limiter apply.
+/// Partial file stays on disk; resuming restarts from zero.
 pub async fn download_single<F>(
     url: &str,
     dest: &Path,
     headers: &Headers,
+    pause_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
     mut on_progress: F,
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
 where
@@ -214,10 +216,15 @@ where
     let mut downloaded: u64 = 0;
 
     while let Some(chunk) = stream.next().await {
+        if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+            file.flush().await?;
+            return Err("paused".into());
+        }
         let chunk = chunk?;
         file.write_all(&chunk).await?;
         downloaded += chunk.len() as u64;
         on_progress(Progress { downloaded, total, segments: Vec::new() });
+        throttle(chunk.len() as u64).await;
     }
     file.flush().await?;
     Ok(downloaded)
@@ -239,7 +246,7 @@ where
     let info = probe_with(url, &headers).await?;
     let total = match info.size {
         Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
-        _ => return download_single(url, dest, &headers, on_progress).await,
+        _ => return download_single(url, dest, &headers, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), on_progress).await,
     };
     let segments = segments.min(32) as u64;
     let part = total / segments;
@@ -347,7 +354,7 @@ where
     let info = probe_with(url, &headers).await?;
     let total = match info.size {
         Some(size) if info.supports_range && size >= 1024 * 1024 && segments > 1 => size,
-        _ => return download_single(url, dest, &headers, on_progress).await,
+        _ => return download_single(url, dest, &headers, pause_flag, on_progress).await,
     };
     let workers = segments.min(32) as usize;
     // ~16 pieces per worker, clamped so pieces stay between 256 KiB and 4 MiB.
@@ -622,5 +629,63 @@ mod tests {
         let out = sanitize_filename(&long);
         assert_eq!(out.chars().count(), 200);
         assert!(out.ends_with(".zip"));
+    }
+
+    async fn serve_chunks(chunks: usize, chunk_len: usize, delay_ms: u64) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let total = chunks * chunk_len;
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n");
+            sock.write_all(head.as_bytes()).await.unwrap();
+            for _ in 0..chunks {
+                if sock.write_all(&vec![7u8; chunk_len]).await.is_err() { return; }
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            }
+        });
+        format!("http://{addr}/file.bin")
+    }
+
+    #[tokio::test]
+    async fn single_pause_and_throttle() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let dir = std::env::temp_dir();
+        super::SPEED_LIMIT_BPS.store(0, Ordering::Relaxed);
+        let url = serve_chunks(16, 64 * 1024, 30).await;
+        let flag = Arc::new(AtomicBool::new(false));
+        let flip = flag.clone();
+        let dest = dir.join("ridm-single-pause-test.bin");
+        let err = super::download_single(&url, &dest, &Vec::new(), flag, move |_| {
+            flip.store(true, Ordering::Relaxed);
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(err.to_string(), "paused");
+        let size = std::fs::metadata(&dest).unwrap().len();
+        assert!(size < 16 * 64 * 1024, "partial only, got {size}");
+        let _ = std::fs::remove_file(&dest);
+        super::SPEED_LIMIT_BPS.store(64 * 1024, Ordering::Relaxed);
+        let url = serve_chunks(4, 32 * 1024, 0).await;
+        let dest = dir.join("ridm-single-throttle-test.bin");
+        let start = std::time::Instant::now();
+        let bytes = super::download_single(
+            &url,
+            &dest,
+            &Vec::new(),
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .await
+        .unwrap();
+        let elapsed = start.elapsed();
+        super::SPEED_LIMIT_BPS.store(0, Ordering::Relaxed);
+        assert_eq!(bytes, 128 * 1024);
+        assert!(elapsed >= std::time::Duration::from_millis(900), "throttled, took {elapsed:?}");
+        let _ = std::fs::remove_file(&dest);
     }
 }
