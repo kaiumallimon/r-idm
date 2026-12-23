@@ -1,67 +1,114 @@
-const box = document.getElementById("capture");
+const title = document.getElementById("title");
+const connectedView = document.getElementById("connectedView");
+const pairView = document.getElementById("pairView");
+const captureBtn = document.getElementById("capture");
 const tokenInput = document.getElementById("token");
-const pairRow = document.getElementById("pairRow");
-const pairHelp = document.getElementById("pairHelp");
 const pairState = document.getElementById("pairState");
-const changeBtn = document.getElementById("change");
+const appState = document.getElementById("appState");
+const statusEl = document.getElementById("status");
 
-function showPairState(ridmToken, lastError) {
-  if (lastError === "pairing") {
-    pairState.textContent = "Pairing required: code missing or outdated.";
-    pairState.style.color = "#f87171";
-  } else if (ridmToken) {
-    pairState.textContent = "Paired with R-IDM app.";
-    pairState.style.color = "#34d399";
-  } else {
-    pairState.textContent = "Not paired yet.";
-    pairState.style.color = "#a1a1aa";
+let capture = true;
+let paired = false;
+let pairingError = false;
+let changingCode = false;
+let appRunning = null;
+
+const DECISIONS = {
+  captured: "captured",
+  "skipped-non-http": "skipped, not an http(s) link",
+  "toggle-off": "skipped, capture is off",
+  pairing: "not captured, pairing required",
+  "bridge-error": "not captured, app unreachable",
+};
+
+function showLastCapture(lc) {
+  const el = document.getElementById("lastCapture");
+  if (!lc || !lc.at) {
+    el.textContent = "No downloads captured yet.";
+    return;
   }
+  const time = new Date(lc.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const what = [lc.host, lc.ext ? "." + lc.ext : ""].filter(Boolean).join(" ");
+  el.textContent = "Last: " + (DECISIONS[lc.decision] || lc.decision) + (what ? " " + what : "") + " · " + time;
+}
+
+function render() {
+  const showPair = !paired || pairingError || changingCode;
+  connectedView.hidden = showPair;
+  pairView.hidden = !showPair;
+  title.textContent = showPair ? "Pair R-IDM" : appRunning ? "R-IDM · Connected" : "R-IDM";
+  captureBtn.textContent = capture ? "On" : "Off";
+  captureBtn.setAttribute("aria-checked", String(capture));
+
+  if (appRunning === null) {
+    statusEl.textContent = "Checking app…";
+    statusEl.hidden = false;
+  } else if (appRunning) {
+    statusEl.hidden = true;
+  } else {
+    statusEl.textContent = "App not running. Start R-IDM, then try again.";
+    statusEl.hidden = false;
+  }
+
+  appState.hidden = true;
+  if (pairingError) {
+    pairState.textContent = "Pairing required. Paste the current code from Settings › Browser.";
+    pairState.hidden = false;
+  } else {
+    pairState.hidden = true;
+  }
+  if (showPair) tokenInput.value = "";
 }
 
 // The stored code is never rendered back into the DOM. When paired, the
 // input vanishes entirely; "Change code" brings back an empty masked field.
-function setPairedUI(paired) {
-  pairRow.hidden = paired;
-  pairHelp.hidden = paired;
-  changeBtn.hidden = !paired;
-  if (paired) tokenInput.value = "";
-}
+chrome.storage.local.get(
+  { capture: true, ridmToken: "", lastError: "", lastCapture: null },
+  ({ capture: storedCapture, ridmToken, lastError, lastCapture }) => {
+    capture = storedCapture;
+    paired = Boolean(ridmToken);
+    pairingError = lastError === "pairing";
+    showLastCapture(lastCapture);
+    render();
+  },
+);
 
-const DECISIONS = {
-  captured: "Captured by R-IDM",
-  "skipped-non-http": "Skipped: not an http(s) link (blob/data)",
-  "toggle-off": "Skipped: capture is off",
-  pairing: "Not captured: pairing required",
-  "bridge-error": "Not captured: R-IDM app unreachable",
-};
-function showLastCapture(lc) {
-  const el = document.getElementById("lastCapture");
-  if (!lc || !lc.at) { el.textContent = ""; return; }
-  const time = new Date(lc.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const what = [lc.host, lc.ext ? "." + lc.ext : ""].filter(Boolean).join(" ");
-  el.textContent = "Last download " + time + ": " + (DECISIONS[lc.decision] || lc.decision) + (what ? " (" + what + ")" : "");
-}
-chrome.storage.local.get({ capture: true, ridmToken: "", lastError: "", lastCapture: null }, ({ capture, ridmToken, lastError, lastCapture }) => {
-  box.checked = capture;
-  setPairedUI(Boolean(ridmToken) && lastError !== "pairing");
-  showPairState(ridmToken, lastError);
-  showLastCapture(lastCapture);
+captureBtn.addEventListener("click", async () => {
+  capture = !capture;
+  render();
+  await chrome.storage.local.set({ capture });
 });
-box.addEventListener("change", () => chrome.storage.local.set({ capture: box.checked }));
-document.getElementById("save").addEventListener("click", async () => {
+
+async function saveCode() {
   const ridmToken = tokenInput.value.trim();
   if (!ridmToken) return;
   await chrome.storage.local.set({ ridmToken });
   await chrome.storage.local.remove("lastError");
   tokenInput.value = "";
-  setPairedUI(true);
-  showPairState(ridmToken, "");
+  paired = true;
+  pairingError = false;
+  changingCode = false;
+  render();
+}
+
+document.getElementById("save").addEventListener("click", saveCode);
+tokenInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") saveCode();
 });
-changeBtn.addEventListener("click", () => {
-  setPairedUI(false);
+
+document.getElementById("change").addEventListener("click", () => {
+  changingCode = true;
   tokenInput.value = "";
+  render();
   tokenInput.focus();
 });
+
 fetch("http://127.0.0.1:17322/ping")
-  .then(() => { document.getElementById("status").textContent = "R-IDM app: running"; })
-  .catch(() => { document.getElementById("status").textContent = "R-IDM app: not running"; });
+  .then((res) => {
+    appRunning = res.ok;
+    render();
+  })
+  .catch(() => {
+    appRunning = false;
+    render();
+  });
