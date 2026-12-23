@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { Chip } from "@/components/base/badges/chip";
 import { SearchField } from "@/components/base/search-field/search-field";
@@ -14,7 +14,7 @@ import { CATEGORY_EXTS, categoryDir, categoryOf } from "./categories";
 import { Button } from "@/components/base/buttons/button";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine, RiImageLine,
+  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine, RiImageLine, RiExternalLinkLine,
 } from "@remixicon/react";
 
 type Status = "probing" | "ready" | "queued" | "scheduled" | "downloading" | "paused" | "completed" | "failed";
@@ -128,12 +128,11 @@ function SpeedGraph({ history, pct, status, speed, segments }: { history: number
           ))}
         </div>
       )}
-      <span className="absolute right-3 top-2 text-sm font-semibold text-zinc-700 dark:text-zinc-200">{status === "completed" ? "100%" : `${pct.toFixed(1)}%`}</span>
     </div>
   );
 }
 
-function RowMenu({ onOpenFolder, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties }: { onOpenFolder: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void }) {
+function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties }: { onOpenFolder: () => void; onOpenFile?: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void }) {
   const [open, setOpen] = useState(false);
   const item = (icon: React.ReactNode, label: string, fn: () => void, danger = false) => (
     <DropdownItem onSelect={() => { setOpen(false); fn(); }} className={`px-2 py-1.5 ${danger ? "text-red-500" : ""}`}>
@@ -147,6 +146,7 @@ function RowMenu({ onOpenFolder, onDelete, showFolder, onCopyUrl, onCopyPath, on
         <RiMore2Line className="size-5" />
       </DropdownTrigger>
       <DropdownPopover aria-label="Download actions" className="w-52 p-1.5">
+        {showFolder && onOpenFile && item(<RiExternalLinkLine className="size-4 shrink-0" />, "Open file", onOpenFile)}
         {showFolder && item(<RiFolderOpenLine className="size-4 shrink-0" />, "Open folder", onOpenFolder)}
         {item(<RiLinksLine className="size-4 shrink-0" />, "Copy download URL", onCopyUrl)}
         {item(<RiFileCopyLine className="size-4 shrink-0" />, "Copy file path", onCopyPath)}
@@ -626,14 +626,15 @@ export default function App() {
             <button onClick={() => setNewOpen(true)} className="mt-5 flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg"><RiAddLine className="size-4" />New download</button>
           </div>
         )}
-        {visible.map((d, index) => {
+        {visible.map((d) => {
           const pct = d.size ? Math.min(100, (d.downloaded / d.size) * 100) : 0;
           const eta = d.speed > 0 && d.size ? (d.size - d.downloaded) / d.speed : null;
           if (d.status === "completed") {
             const cat = categoryOf(d.filename) ?? "Others";
             let host = "";
             try { host = new URL(d.url).hostname; } catch { /* ignore */ }
-            const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))
+            const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")));
+            const openFile = () => openPath(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the file")));
             return (
               <div key={d.id} onClick={openFolder} title="Open folder"
                 className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex items-center gap-3 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 animate-[ridm-in_.25s_ease]">
@@ -644,13 +645,17 @@ export default function App() {
                     {fmt(d.size)} · {cat}{host ? ` · ${host}` : ""}{d.completedAt ? ` · ${new Date(d.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}
                   </p>
                 </div>
-                <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-emerald-500 shrink-0"><RiCheckLine className="size-4" />Completed</span>
+                <button onClick={(e) => { e.stopPropagation(); openFile(); }}
+                  className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-lg bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90">
+                  <RiExternalLinkLine className="size-4" />Open file
+                </button>
                 <button onClick={(e) => { e.stopPropagation(); openFolder(); }}
                   className="shrink-0 inline-flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700">
                   <RiFolderOpenLine className="size-4" />Open folder
                 </button>
                 <div onClick={(e) => e.stopPropagation()}>
                   <RowMenu showFolder
+                    onOpenFile={openFile}
                     onOpenFolder={openFolder}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
@@ -664,13 +669,12 @@ export default function App() {
           }
           return (
             <div key={d.id} className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 animate-[ridm-in_.25s_ease]">
-              <span aria-hidden className="pointer-events-none select-none absolute -top-4 right-3 text-7xl font-black leading-none text-zinc-900/[0.06] dark:text-white/[0.06]">{index + 1}</span>
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <FileIcon filename={d.filename} completed={false} />
                   <div className="min-w-0">
                     <p className="relative font-bold text-base truncate">{d.filename}</p>
-                    <p className="text-xs text-zinc-500 truncate">{d.url}</p>
+                    <p className="text-xs text-zinc-500 truncate">{(() => { let host = ""; try { host = new URL(d.url).hostname; } catch { /* ignore */ } return [host, d.size != null ? fmt(d.size) : ""].filter(Boolean).join(" \u00b7 "); })()}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -679,7 +683,7 @@ export default function App() {
                     {(d.status === "paused" || d.status === "ready" || d.status === "failed" || d.status === "scheduled") && <button title={d.status === "paused" ? "Resume" : "Start"} onClick={() => start(d)} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"><RiPlayLine className="size-4" /></button>}
                     <button title="Delete" onClick={() => { setDeleting(d); setDeleteSource(false); }} className="size-8 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-red-500/10 hover:text-red-500"><RiDeleteBinLine className="size-4" /></button>
                   </div>
-                  <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>
+                  {d.status !== "paused" && <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>}
                   <RowMenu showFolder={false}
                     onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
@@ -697,12 +701,11 @@ export default function App() {
                   <button onClick={() => start(d)} className="shrink-0 font-semibold bg-red-500 text-white px-3 py-1 rounded-lg hover:opacity-90">Retry</button>
                 </div>
               )}
-              <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />
+              {d.status === "downloading" && <SpeedGraph history={d.speedHistory ?? []} pct={pct} status={d.status} speed={d.speed} segments={d.segments} />}
               <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                 <span><span className="text-sm font-semibold text-zinc-900 dark:text-white">{pct.toFixed(1)}%</span> · {fmt(d.downloaded)} of {fmt(d.size)}{d.size ? ` · ${fmt(d.size - d.downloaded)} left` : ""}</span>
                 <span>
                   {d.status === "downloading" && `${fmt(Math.round(d.speed))}/s${eta != null ? ` · ETA ${fmtEta(eta)}` : ""}`}
-                  {d.status === "failed" && <span className="text-red-400">{d.error}</span>}
                 </span>
               </div>
               <div className="mt-3 flex gap-2">
