@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [
 Download-path performance and reliability work (see docs/performance.md).
 
 ### Changed
+- Capture windows are destroyed on close instead of hidden; only the main window hides to the tray, so each captured download no longer leaves a WebView process behind
 - Added a repeatable local benchmark (`scripts/bench.py`) and recorded
   the v0.4.0 baseline before optimizing
 

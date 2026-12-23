@@ -782,9 +782,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            // Only the main window hides to the tray. Capture windows
+            // must be destroyed on close: hiding them kept a WebView2
+            // process (and its memory) alive per captured download.
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .manage(Controls::default())
