@@ -126,7 +126,7 @@ export function GrowthChart({ growth }: { growth: StorageStats["growth"] }) {
             <svg
               viewBox={`0 0 ${W} ${H}`}
               className="block w-full"
-              role="img"
+              role="group"
               aria-label={`Download growth, ${fmt(summary.total)} total in range, best day ${summary.best ? `${fmt(summary.best.bytes)} on ${fullDate(summary.best)}` : "none"}`}
               onMouseLeave={() => setActive(null)}
             >
@@ -145,7 +145,7 @@ export function GrowthChart({ growth }: { growth: StorageStats["growth"] }) {
                 d={area}
                 fill="var(--ridm-live)"
                 opacity={mounted ? 0.22 : 0}
-                className="transition-opacity duration-500 motion-reduce:transition-none"
+                className="transition-opacity duration-400 motion-reduce:transition-none"
               />
               <path
                 d={line}
@@ -154,17 +154,17 @@ export function GrowthChart({ growth }: { growth: StorageStats["growth"] }) {
                 strokeWidth={2.5}
                 strokeLinecap="round"
                 opacity={mounted ? 1 : 0}
-                className="transition-opacity duration-500 motion-reduce:transition-none"
+                className="transition-opacity duration-400 motion-reduce:transition-none"
               />
               {coords.map((c, i) => (
                 <circle
                   key={points[i].date}
                   cx={c.x}
                   cy={c.y}
-                  r={active === i ? 5 : 3}
+                  r={active === i ? 6 : 3}
                   fill={active === i ? "var(--ridm-live)" : "var(--ridm-accent)"}
                   stroke="var(--ridm-surface)"
-                  strokeWidth={1.5}
+                  strokeWidth={active === i ? 3 : 1.5}
                   tabIndex={0}
                   role="button"
                   aria-label={`${fullDate(points[i])}, ${fmt(points[i].bytes)}, ${points[i].count} ${points[i].count === 1 ? "file" : "files"}`}
@@ -207,7 +207,7 @@ export function GrowthChart({ growth }: { growth: StorageStats["growth"] }) {
                 ))}
             </div>
           </div>
-          <dl className="grid grid-cols-3 gap-3 px-2 pt-4">
+          <dl className="grid grid-cols-1 gap-3 px-2 pt-4 min-[560px]:grid-cols-3">
             {[
               ["Range total", fmt(summary.total)],
               [

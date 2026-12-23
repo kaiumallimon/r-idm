@@ -26,6 +26,12 @@ export function FolderBreakdown({ folders }: FolderBreakdownProps) {
           {folders.length} {folders.length === 1 ? "folder" : "folders"}
         </p>
       </div>
+      {folders.length === 0 ? (
+        <p className="px-2 py-6 text-center text-ridm-body text-ridm-muted">
+          No folders yet. Folder breakdown appears after your first
+          download.
+        </p>
+      ) : null}
       <div className="flex flex-col">
         {folders.map((folder) => (
           <div key={folder.path} className="rounded-[14px] px-2 py-3 transition-colors duration-150 hover:bg-ridm-control">
@@ -42,7 +48,7 @@ export function FolderBreakdown({ folders }: FolderBreakdownProps) {
             <div className="mt-2 flex items-center gap-2.5 ps-7">
               <span aria-hidden className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-ridm-control">
                 <span
-                  className="block h-full rounded-full bg-ridm-accent transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                  className="block h-full rounded-full bg-ridm-accent transition-[width] duration-400 ease-out motion-reduce:transition-none"
                   style={{ width: mounted && max > 0 ? `${(folder.bytes / max) * 100}%` : "0%" }}
                 />
               </span>

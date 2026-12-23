@@ -77,7 +77,7 @@ export function StorageHero({ stats, disk }: { stats: StorageStats; disk: DiskSp
           </dl>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center justify-center gap-6">
           <div className="relative size-[180px] shrink-0">
             <svg
               viewBox="0 0 180 180"
@@ -107,7 +107,7 @@ export function StorageHero({ stats, disk }: { stats: StorageStats; disk: DiskSp
                     stroke={CATEGORY_COLORS[s.category].stroke}
                     strokeDasharray={`${shown} ${CIRCUMFERENCE}`}
                     strokeDashoffset={s.offset}
-                    className="[transition:stroke-dasharray_700ms_ease-out] motion-reduce:transition-none"
+                    className="[transition:stroke-dasharray_400ms_ease-out] motion-reduce:transition-none"
                   />
                 );
               })}
@@ -149,11 +149,11 @@ export function StorageHero({ stats, disk }: { stats: StorageStats; disk: DiskSp
             className="flex h-3 overflow-hidden rounded-full bg-ridm-panel-control"
           >
             <div
-              className="h-full bg-ridm-live [transition:width_700ms_ease-out] motion-reduce:transition-none"
+              className="h-full bg-ridm-live [transition:width_400ms_ease-out] motion-reduce:transition-none"
               style={{ width: `${Math.min(100, (stats.totalBytes / disk.total_bytes) * 100)}%` }}
             />
             <div
-              className="h-full bg-ridm-panel-muted [transition:width_700ms_ease-out] motion-reduce:transition-none"
+              className="h-full bg-ridm-panel-muted [transition:width_400ms_ease-out] motion-reduce:transition-none"
               style={{ width: `${Math.max(0, Math.min(100, ((disk.total_bytes - disk.free_bytes - stats.totalBytes) / disk.total_bytes) * 100))}%` }}
             />
           </div>

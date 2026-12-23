@@ -118,10 +118,10 @@ export function DiskScan({ downloads, baseDir, onDisk, onCleanMissing }: DiskSca
           {error}
         </p>
       ) : loading && !scan ? (
-        <p className="mt-4 text-ridm-body text-ridm-muted">Checking completed files on disk…</p>
+        <p role="status" className="mt-4 text-ridm-body text-ridm-muted">Checking completed files on disk…</p>
       ) : scan && disk ? (
         <>
-          <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <dl className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 lg:grid-cols-4">
             {rows.map((r) => (
               <div key={r.label} className="min-w-0">
                 <dt className="text-ridm-body text-ridm-muted">{r.label}</dt>
@@ -149,6 +149,10 @@ export function DiskScan({ downloads, baseDir, onDisk, onCleanMissing }: DiskSca
                 Clean missing entries
               </Button>
             </div>
+          ) : scan.completedTotal === 0 ? (
+            <p className="mt-5 text-ridm-body text-ridm-muted">
+              No completed downloads to check yet.
+            </p>
           ) : (
             <p className="mt-5 text-ridm-body text-ridm-muted">
               All scanned completed files are present on disk.

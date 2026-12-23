@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/base/buttons/button";
 import type { Download } from "@/lib/download";
 import {
@@ -24,6 +32,28 @@ export interface StorageViewProps {
   onCleanMissing: (missing: Download[]) => Promise<void>;
 }
 
+/** Section entrance: fade with a small rise, staggered by index.
+ *  Reduced motion keeps the fade only. */
+function Entrance({
+  index,
+  reduceMotion,
+  children,
+}: {
+  index: number;
+  reduceMotion: boolean | null;
+  children: ReactNode;
+}) {
+  return (
+    <motion.div
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+      animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, delay: index * 0.05 }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 /** Full-window storage analysis, like Settings: Done or Escape returns. */
 export function StorageView({
   downloads,
@@ -36,6 +66,14 @@ export function StorageView({
   onCleanMissing,
 }: StorageViewProps) {
   const [disk, setDisk] = useState<DiskSpace | null>(null);
+  const reduceMotion = useReducedMotion();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Move focus to the heading on open so keyboard and screen-reader
+  // users start at the top of the view.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
   const onDisk = useCallback((d: DiskSpace | null) => setDisk(d), []);
   const stats = useMemo(
     () => computeStorageStats(downloads, baseDir),
@@ -66,7 +104,9 @@ export function StorageView({
   return (
     <div className="px-5 pb-5">
       <header className="sticky top-0 z-20 flex items-center gap-1.5 bg-ridm-ground pt-5 pb-4 select-none">
-        <h1 className="flex-1 text-app-title">Storage</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="flex-1 text-app-title outline-none">
+          Storage
+        </h1>
         <Button variant="secondary-on-ground" onClick={onDone}>
           Done
         </Button>
@@ -78,19 +118,31 @@ export function StorageView({
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          <StorageHero stats={stats} disk={disk} />
-          <DiskScan downloads={downloads} baseDir={baseDir} onDisk={onDisk} onCleanMissing={onCleanMissing} />
-          <CategoryBars categories={stats.categories} onCategory={onCategory} />
-          <GrowthChart growth={stats.growth} />
-          <LargestFiles entries={stats.largest} onOpenFile={onOpenFile} onDelete={onDelete} />
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <FolderBreakdown folders={stats.folders} />
-            <StatusCleanup
-              stats={stats}
-              candidates={candidates}
-              onDeleteUnfinished={onDeleteUnfinished}
-            />
-          </div>
+          <Entrance index={0} reduceMotion={reduceMotion}>
+            <StorageHero stats={stats} disk={disk} />
+          </Entrance>
+          <Entrance index={1} reduceMotion={reduceMotion}>
+            <DiskScan downloads={downloads} baseDir={baseDir} onDisk={onDisk} onCleanMissing={onCleanMissing} />
+          </Entrance>
+          <Entrance index={2} reduceMotion={reduceMotion}>
+            <CategoryBars categories={stats.categories} onCategory={onCategory} />
+          </Entrance>
+          <Entrance index={3} reduceMotion={reduceMotion}>
+            <GrowthChart growth={stats.growth} />
+          </Entrance>
+          <Entrance index={4} reduceMotion={reduceMotion}>
+            <LargestFiles entries={stats.largest} onOpenFile={onOpenFile} onDelete={onDelete} />
+          </Entrance>
+          <Entrance index={5} reduceMotion={reduceMotion}>
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <FolderBreakdown folders={stats.folders} />
+              <StatusCleanup
+                stats={stats}
+                candidates={candidates}
+                onDeleteUnfinished={onDeleteUnfinished}
+              />
+            </div>
+          </Entrance>
         </div>
       )}
     </div>

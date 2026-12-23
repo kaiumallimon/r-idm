@@ -29,12 +29,17 @@ export function LargestFiles({ entries, onOpenFile, onDelete }: LargestFilesProp
         <h2 className="text-ridm-section">Largest files</h2>
         <p className="text-ridm-body text-ridm-muted">Top {entries.length} by stored size</p>
       </div>
+      {entries.length === 0 ? (
+        <p className="px-2 py-6 text-center text-ridm-body text-ridm-muted">
+          No files yet. Largest files appear after your first download.
+        </p>
+      ) : null}
       <ol className="flex flex-col">
         {entries.map((entry, index) => {
           const d = entry.download;
           const completed = d.status === "completed";
           return (
-            <li key={d.id} className="flex items-center gap-3 rounded-[14px] px-2 py-2.5 transition-colors duration-150 hover:bg-ridm-control">
+            <li key={d.id} className="flex min-w-0 items-center gap-3 rounded-[14px] px-2 py-2.5 transition-colors duration-150 hover:bg-ridm-control">
               <span className="ridm-tabular w-6 shrink-0 text-right text-ridm-body text-ridm-muted">{index + 1}</span>
               <FileBadge filename={d.filename} size={40} />
               <span className="min-w-0 flex-1">
@@ -42,14 +47,14 @@ export function LargestFiles({ entries, onOpenFile, onDelete }: LargestFilesProp
                 <span className="mt-1.5 flex items-center gap-2">
                   <span aria-hidden className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-ridm-control">
                     <span
-                      className="block h-full rounded-full bg-ridm-accent transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                      className="block h-full rounded-full bg-ridm-accent transition-[width] duration-400 ease-out motion-reduce:transition-none"
                       style={{ width: mounted && max > 0 ? `${(entry.bytes / max) * 100}%` : "0%" }}
                     />
                   </span>
                   <span className="shrink-0 text-ridm-body capitalize text-ridm-muted">{d.status}</span>
                 </span>
               </span>
-              <span className="ridm-tabular w-24 shrink-0 text-right text-item-title">{fmt(entry.bytes)}</span>
+              <span className="ridm-tabular w-20 shrink-0 text-right text-item-title sm:w-24">{fmt(entry.bytes)}</span>
               <span className="ridm-tabular hidden w-12 shrink-0 text-right text-ridm-body text-ridm-muted sm:block">
                 {percentLabel(entry.percent)}
               </span>

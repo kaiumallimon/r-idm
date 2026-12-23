@@ -54,7 +54,7 @@ export function StatusCleanup({ stats, candidates, onDeleteUnfinished }: StatusC
           <span
             key={row.key}
             aria-hidden
-            className={`h-full transition-[width] duration-500 ease-out motion-reduce:transition-none ${row.fill}`}
+            className={`h-full transition-[width] duration-400 ease-out motion-reduce:transition-none ${row.fill}`}
             style={{ width: `${stats.status[row.key].percent * 100}%` }}
           />
         ))}
