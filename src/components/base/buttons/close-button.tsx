@@ -64,7 +64,7 @@ const styles = sortCx({
   base: [
     "inline-flex shrink-0 items-center justify-center rounded-full",
     "bg-ridm-control text-ridm-muted",
-    "select-none cursor-pointer",
+    "select-none cursor-default",
     "transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
     "hover:bg-ridm-control-hover hover:text-ridm-text",
     "disabled:cursor-not-allowed disabled:opacity-50",

@@ -45,7 +45,7 @@ export function AppearanceSettings({ theme, setTheme, accent, setAccent }: Appea
               <button key={name} type="button" title={name} aria-label={`Accent color: ${name}`}
                 aria-pressed={selected} onClick={() => setAccent(name)}
                 className={cx(
-                  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full",
+                  "flex size-11 shrink-0 cursor-default items-center justify-center rounded-full",
                   "transition-transform duration-150 ease-out active:scale-[0.98]",
                   "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text",
                   selected && "outline-2 outline-offset-2 outline-ridm-text",

@@ -111,7 +111,7 @@ function Capture() {
             const picked = await openDialog({ directory: true, defaultPath: folder });
             if (typeof picked === "string") setFolder(picked);
           }}
-          className="flex h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] bg-ridm-surface px-4 text-left transition-colors duration-150 ease-out outline-none hover:bg-ridm-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text active:scale-[0.98]">
+          className="flex h-14 w-full cursor-default items-center justify-between gap-3 rounded-[16px] bg-ridm-surface px-4 text-left transition-colors duration-150 ease-out outline-none hover:bg-ridm-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text active:scale-[0.98]">
           <span className="min-w-0 truncate text-ridm-body" title={folder}>{folder || "Downloads"}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-ridm-button text-ridm-accent-text">
             <RiFolderOpenLine className="size-4" aria-hidden />Change

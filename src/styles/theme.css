@@ -1017,8 +1017,8 @@
  * corners.
  * --------------------------------------------------------------------------- */
 @theme {
-  --button-transition-ms: 150ms;
-  --input-transition-ms:  150ms;
+  --button-transition-ms: 120ms;
+  --input-transition-ms:  120ms;
 }
 
 /* Keep color feedback quick while the physical press motion remains soft.

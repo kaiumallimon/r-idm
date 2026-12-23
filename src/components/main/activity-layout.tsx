@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { Download } from "@/lib/download";
 import {
   DownloadLane, DownloadRow, HeroDownload, ProgressRow, StatTotal,
@@ -13,6 +14,8 @@ export interface ActivityLayoutProps {
   onPauseAll: () => void;
   onMenu: (d: Download, e: MouseEvent) => void;
   onTopIds: (ids: string[]) => void;
+  selectedId?: string | null;
+  onSelect?: (d: Download) => void;
 }
 
 /**
@@ -21,7 +24,7 @@ export interface ActivityLayoutProps {
  * held while the pointer is over the top area. Lane order is start order.
  */
 export function ActivityLayout({
-  downloads, segments, onPrimary, onPause, onCancel, onPauseAll, onMenu, onTopIds,
+  downloads, segments, onPrimary, onPause, onCancel, onPauseAll, onMenu, onTopIds, selectedId, onSelect,
 }: ActivityLayoutProps) {
   const active = useMemo(
     () => downloads.filter((d) => d.status === "downloading")
@@ -94,8 +97,21 @@ export function ActivityLayout({
     if (!v) setRenderedIds(desiredIds);
   };
 
+  const reduceMotion = useReducedMotion();
+  const layoutTransition = reduceMotion
+    ? { duration: 0.18 }
+    : { duration: 0.22, ease: [0.2, 0, 0, 1] as const };
+  const itemMotion = {
+    layout: !reduceMotion,
+    initial: { opacity: 0 },
+    animate: { opacity: 1 },
+    exit: { opacity: 0 },
+    transition: layoutTransition,
+  };
   return (
-    <section
+    <motion.section
+      layout={!reduceMotion}
+      transition={layoutTransition}
       aria-label="Active downloads"
       className="flex flex-col gap-4"
       onMouseEnter={() => setHover(true)}
@@ -103,13 +119,20 @@ export function ActivityLayout({
       data-hovered={hovered || undefined}
     >
       {top.length === 1 ? (
-        <HeroDownload
-          download={top[0]}
-          connections={segments}
-          onPause={top[0].status === "downloading" ? onPause : undefined}
-          onCancel={top[0].status === "downloading" ? onCancel : undefined}
-          onPrimary={top[0].status !== "downloading" ? onPrimary : undefined}
-        />
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div key={top[0].id} {...itemMotion}>
+            <HeroDownload
+              download={top[0]}
+              connections={segments}
+              onPause={top[0].status === "downloading" ? onPause : undefined}
+              onCancel={top[0].status === "downloading" ? onCancel : undefined}
+              onPrimary={top[0].status !== "downloading" ? onPrimary : undefined}
+              onContextMenu={onMenu}
+              selected={selectedId === top[0].id}
+              onSelect={onSelect}
+            />
+          </motion.div>
+        </AnimatePresence>
       ) : (
         <>
           <StatTotal
@@ -120,26 +143,38 @@ export function ActivityLayout({
           />
           {top.length <= 3 ? (
             <div className="grid grid-cols-3 gap-3 max-[900px]:grid-cols-2">
+              <AnimatePresence mode="popLayout" initial={false}>
               {top.map((d) => (
+                <motion.div key={d.id} {...itemMotion}>
                 <DownloadLane
-                  key={d.id}
                   download={d}
                   onPause={d.status === "downloading" ? onPause : undefined}
                   onCancel={d.status === "downloading" ? onCancel : undefined}
                   onPrimary={d.status !== "downloading" ? onPrimary : undefined}
+                  onContextMenu={onMenu}
+                  selected={selectedId === d.id}
+                  onSelect={onSelect}
                 />
+                </motion.div>
               ))}
+              </AnimatePresence>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
+              <AnimatePresence mode="popLayout" initial={false}>
               {top.map((d) => (
+                <motion.div key={d.id} {...itemMotion}>
                 <ProgressRow
-                  key={d.id}
                   download={d}
                   onPause={d.status === "downloading" ? onPause : undefined}
                   onPrimary={d.status !== "downloading" ? onPrimary : undefined}
+                  onContextMenu={onMenu}
+                  selected={selectedId === d.id}
+                  onSelect={onSelect}
                 />
+                </motion.div>
               ))}
+              </AnimatePresence>
             </div>
           )}
         </>
@@ -148,10 +183,10 @@ export function ActivityLayout({
         <div className="flex flex-col gap-2">
           <h2 className="text-ridm-section text-ridm-text">Up next</h2>
           {waiting.map((d) => (
-            <DownloadRow key={d.id} download={d} onPrimary={onPrimary} onMenu={onMenu} onContextMenu={onMenu} />
+            <DownloadRow key={d.id} download={d} onPrimary={onPrimary} onMenu={onMenu} onContextMenu={onMenu} selected={selectedId === d.id} onSelect={onSelect} />
           ))}
         </div>
       )}
-    </section>
+    </motion.section>
   );
 }

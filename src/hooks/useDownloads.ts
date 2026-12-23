@@ -76,10 +76,14 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
       // Migrate entries saved with a literal "~/..." folder (old capture bug).
       setDownloads((prev) => prev.map((d) => d.saveDir && expand(d.saveDir) !== d.saveDir ? { ...d, saveDir: expand(d.saveDir) } : d));
     }).catch(() => { if (savedDir) setDir(savedDir); });
-    const unlisten = listen<{ id: string; downloaded: number; total: number | null; segments: [number, number][]; status: string; error: string | null }>(
-      "download-progress",
-      (event) => {
-        const { id, downloaded, segments: segs, status, error } = event.payload;
+    type ProgressPayload = { id: string; downloaded: number; total: number | null; segments: [number, number][]; status: string; error: string | null };
+    // Throttle progress to ~4 updates/sec (design.md s10/s11): keep only
+    // the latest event per download and flush on a 250ms timer. Terminal
+    // states (completed/failed/paused) apply immediately.
+    const pendingProgress = new Map<string, ProgressPayload>();
+    let progressTimer: ReturnType<typeof setTimeout> | null = null;
+    const applyProgress = (payload: ProgressPayload) => {
+        const { id, downloaded, segments: segs, status, error } = payload;
         setDownloads((prev) =>
           prev.map((d) => {
             if (d.id !== id) return d;
@@ -123,9 +127,27 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
             return { ...d, downloaded, segments: segs.length ? segs : d.segments, speed, lastTick, lastBytes, speedHistory: [...(d.speedHistory ?? []), speed].slice(-30) };
           })
         );
+    };
+    const flushProgress = () => {
+      progressTimer = null;
+      const batch = [...pendingProgress.values()];
+      pendingProgress.clear();
+      for (const payload of batch) applyProgress(payload);
+    };
+    const unlisten = listen<ProgressPayload>("download-progress", (event) => {
+      const payload = event.payload;
+      if (payload.status === "completed" || payload.status === "failed" || payload.status === "paused") {
+        pendingProgress.delete(payload.id);
+        applyProgress(payload);
+        return;
       }
-    );
-    return () => { unlisten.then((f) => f()); };
+      pendingProgress.set(payload.id, payload);
+      if (!progressTimer) progressTimer = setTimeout(flushProgress, 250);
+    });
+    return () => {
+      if (progressTimer) clearTimeout(progressTimer);
+      unlisten.then((f) => f());
+    };
   }, []);
 
   useEffect(() => {

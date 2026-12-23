@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { RiExternalLinkLine, RiPauseLine, RiPlayLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { fmt, type Download } from "@/lib/download";
 import { PieceMap } from "./piece-map";
-import { etaText, speedParts, type DownloadCallbacks } from "./meta";
+import { etaText, selectionProps, speedParts, type DownloadCallbacks } from "./meta";
 
 export interface HeroDownloadProps extends DownloadCallbacks {
   download: Download;
@@ -11,7 +12,7 @@ export interface HeroDownloadProps extends DownloadCallbacks {
 
 /** design.md s6: panel radius 28, padding 26, gap 32, two columns,
  * piece map 520 wide (360 below 1000px window, s9). */
-export function HeroDownload({ download: d, connections, onPause, onCancel, onPrimary }: HeroDownloadProps) {
+export const HeroDownload = memo(function HeroDownload({ download: d, connections, onPause, onCancel, onPrimary, onContextMenu, selected, onSelect }: HeroDownloadProps) {
   const speed = speedParts(d.speed);
   const conns = connections ?? (d.segments.length || undefined);
   const meta = [
@@ -20,7 +21,11 @@ export function HeroDownload({ download: d, connections, onPause, onCancel, onPr
     conns ? `${conns} connections` : "",
   ].filter(Boolean).join(" · ");
   return (
-    <article className="flex items-center gap-8 rounded-[28px] bg-ridm-panel p-[26px] text-ridm-panel-text select-none [@media(max-height:620px)]:p-[18px]">
+    <article
+      {...selectionProps(d, selected, onSelect)}
+      onContextMenu={onContextMenu ? (e) => { e.preventDefault(); onSelect?.(d); onContextMenu(d, e); } : undefined}
+      className={`flex items-center gap-8 rounded-[28px] bg-ridm-panel p-[26px] text-ridm-panel-text select-none outline-none [@media(max-height:620px)]:p-[18px] ${selected ? "outline-2 outline-offset-2 outline-ridm-live" : ""}`}
+    >
       <div className="min-w-0 flex-1">
         <p className="truncate text-ridm-title" title={d.filename}>{d.filename}</p>
         <p className="text-speed-hero [@media(max-height:620px)]:text-[64px] [@media(max-height:620px)]:leading-[70px]">
@@ -52,4 +57,4 @@ export function HeroDownload({ download: d, connections, onPause, onCancel, onPr
       />
     </article>
   );
-}
+});

@@ -1,22 +1,27 @@
+import { memo } from "react";
 import { RiExternalLinkLine, RiPauseLine, RiPlayLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { fmt, type Download } from "@/lib/download";
 import { PieceMap } from "./piece-map";
-import { etaText, speedParts, type DownloadCallbacks } from "./meta";
+import { etaText, selectionProps, speedParts, type DownloadCallbacks } from "./meta";
 
 export interface DownloadLaneProps extends DownloadCallbacks {
   download: Download;
 }
 
 /** Parallel layout lane, design.md s6: panel radius 24, padding 20, gap 12. */
-export function DownloadLane({ download: d, onPause, onCancel, onPrimary }: DownloadLaneProps) {
+export const DownloadLane = memo(function DownloadLane({ download: d, onPause, onCancel, onPrimary, onContextMenu, selected, onSelect }: DownloadLaneProps) {
   const speed = speedParts(d.speed);
   const meta = [
     d.size ? `${fmt(d.downloaded)} of ${fmt(d.size)}` : fmt(d.downloaded),
     etaText(d),
   ].filter(Boolean).join(" · ");
   return (
-    <article className="flex flex-col gap-3 rounded-3xl bg-ridm-panel p-5 text-ridm-panel-text select-none">
+    <article
+      {...selectionProps(d, selected, onSelect)}
+      onContextMenu={onContextMenu ? (e) => { e.preventDefault(); onSelect?.(d); onContextMenu(d, e); } : undefined}
+      className={`flex flex-col gap-3 rounded-3xl bg-ridm-panel p-5 text-ridm-panel-text select-none outline-none ${selected ? "outline-2 outline-offset-2 outline-ridm-live" : ""}`}
+    >
       <p className="truncate text-item-title" title={d.filename}>{d.filename}</p>
       <p className="text-speed-lane">
         {speed.value}
@@ -45,4 +50,4 @@ export function DownloadLane({ download: d, onPause, onCancel, onPrimary }: Down
       </div>
     </article>
   );
-}
+});

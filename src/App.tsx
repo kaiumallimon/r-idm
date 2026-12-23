@@ -50,6 +50,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [menu, setMenu] = useState<RowMenuState | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [topIds, setTopIds] = useState<string[]>([]);
   const commandRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState("All");
@@ -148,11 +149,75 @@ export default function App() {
     setDownloads((prev) => prev.map((x) =>
       x.status === "queued" ? { ...x, status: "paused" as Status, speed: 0 } : x));
   };
-  const onMenu = (d: Download, e: MouseEvent) => setMenu({ download: d, x: e.clientX, y: e.clientY });
+  const onMenu = useCallback((d: Download, e: MouseEvent) => {
+    setSelectedId(d.id);
+    setMenu({ download: d, x: e.clientX, y: e.clientY });
+  }, []);
+  const onSelect = useCallback((d: Download) => setSelectedId(d.id), []);
   const onTopIds = useCallback((ids: string[]) => {
     setTopIds((prev) => prev.join(",") === ids.join(",") ? prev : ids);
   }, []);
   const sectionItems = visible.filter((d) => !topIds.includes(d.id));
+
+  // Keyboard selection (design.md s11): arrows move among rendered
+  // downloads, Enter primary, Space pause/resume, Del delete dialog,
+  // Menu / Shift+F10 context menu, Esc closes menu or settings.
+  useEffect(() => {
+    const rendered = [
+      ...topIds.map((id) => downloads.find((d) => d.id === id)).filter((d): d is Download => !!d),
+      ...(showAll ? sectionItems : sectionItems.slice(0, 4)),
+    ];
+    if (rendered.length && !rendered.some((d) => d.id === selectedId)) {
+      setSelectedId(rendered[0].id);
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const editing = !!target?.closest("input, textarea, select, [contenteditable='true']");
+      if (e.key === "Escape") {
+        if (menu) { setMenu(null); return; }
+        if (settingsOpen) { setSettingsOpen(false); return; }
+        return;
+      }
+      if (editing || settingsOpen || menu || newOpen || deleting || renaming || refreshing || propsFor || verifyFor || duplicate) return;
+      const index = rendered.findIndex((d) => d.id === selectedId);
+      const current = index >= 0 ? rendered[index] : rendered[0];
+      const focusDownload = (d: Download) => {
+        setSelectedId(d.id);
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>(`[data-download-id="${d.id}"]`)?.focus();
+        });
+      };
+      if (["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(e.key)) {
+        if (!rendered.length) return;
+        e.preventDefault();
+        const delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+        const next = e.key === "Home" ? rendered[0]
+          : e.key === "End" ? rendered[rendered.length - 1]
+          : rendered[Math.min(rendered.length - 1, Math.max(0, (index < 0 ? 0 : index) + delta))];
+        focusDownload(next);
+        return;
+      }
+      if (!current) return;
+      if (e.key === "Enter" && target?.dataset.downloadId) {
+        e.preventDefault();
+        onPrimary(current);
+      } else if (e.key === " " && target?.dataset.downloadId) {
+        e.preventDefault();
+        if (current.status === "downloading") pause(current);
+        else if (["paused", "queued", "ready", "scheduled"].includes(current.status)) onPrimary(current);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && target?.dataset.downloadId) {
+        e.preventDefault();
+        setDeleting(current);
+        setDeleteSource(false);
+      } else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && target?.dataset.downloadId) {
+        e.preventDefault();
+        const rect = target.getBoundingClientRect();
+        setMenu({ download: current, x: rect.left + 24, y: rect.top + 24 });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
 
   return (
@@ -214,6 +279,8 @@ export default function App() {
               onPauseAll={onPauseAll}
               onMenu={onMenu}
               onTopIds={onTopIds}
+              selectedId={selectedId}
+              onSelect={onSelect}
             />
             <FilterPills category={category} allCount={downloads.length} onCategory={(c) => { setCategory(c); setShowAll(false); }} />
             {sectionItems.length === 0 && topIds.length === 0 ? (
@@ -227,6 +294,8 @@ export default function App() {
                 onShowAll={setShowAll}
                 onPrimary={onPrimary}
                 onMenu={onMenu}
+                selectedId={selectedId}
+                onSelect={onSelect}
               />
             )}
           </>

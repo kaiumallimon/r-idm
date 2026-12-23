@@ -1,19 +1,21 @@
+import { memo } from "react";
 import { Button } from "@/components/base/buttons/button";
 import type { Download } from "@/lib/download";
 import { FileBadge } from "./file-badge";
-import { metaLine, primaryAction, type DownloadCallbacks } from "./meta";
+import { metaLine, primaryAction, selectionProps, type DownloadCallbacks } from "./meta";
 
 export interface DownloadTileProps extends DownloadCallbacks {
   download: Download;
 }
 
 /** design.md s6: surface radius 22, padding 18, gap 10, badge 44. */
-export function DownloadTile({ download: d, onPrimary, onContextMenu }: DownloadTileProps) {
+export const DownloadTile = memo(function DownloadTile({ download: d, onPrimary, onContextMenu, selected, onSelect }: DownloadTileProps) {
   const primary = primaryAction(d);
   return (
     <article
-      onContextMenu={onContextMenu ? (e) => { e.preventDefault(); onContextMenu(d, e); } : undefined}
-      className="flex flex-col gap-2.5 rounded-[22px] bg-ridm-surface p-[18px] select-none"
+      {...selectionProps(d, selected, onSelect)}
+      onContextMenu={onContextMenu ? (e) => { e.preventDefault(); onSelect?.(d); onContextMenu(d, e); } : undefined}
+      className={`flex flex-col gap-2.5 rounded-[22px] bg-ridm-surface p-[18px] select-none outline-none ${selected ? "outline-2 outline-offset-2 outline-ridm-accent-text" : ""}`}
     >
       <FileBadge filename={d.filename} size={44} />
       <div className="min-w-0">
@@ -27,4 +29,4 @@ export function DownloadTile({ download: d, onPrimary, onContextMenu }: Download
       )}
     </article>
   );
-}
+});

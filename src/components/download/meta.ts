@@ -89,4 +89,19 @@ export interface DownloadCallbacks {
   onPrimary?: (d: Download) => void;
   onMenu?: (d: Download, event: React.MouseEvent) => void;
   onContextMenu?: (d: Download, event: React.MouseEvent) => void;
+  selected?: boolean;
+  onSelect?: (d: Download) => void;
+}
+
+/** Roving-selection props shared by every download surface (design.md s11). */
+export function selectionProps(d: Download, selected?: boolean, onSelect?: (d: Download) => void) {
+  return {
+    "data-download-id": d.id,
+    tabIndex: selected ? 0 : -1,
+    role: "option" as const,
+    "aria-selected": !!selected,
+    "aria-label": `${d.filename}, ${stateLabel(d)}`,
+    onClick: () => onSelect?.(d),
+    onFocus: () => onSelect?.(d),
+  };
 }

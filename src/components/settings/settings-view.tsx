@@ -31,7 +31,7 @@ export function SettingsView(props: SettingsViewProps) {
           {PAGES.map((name) => (
             <button key={name} type="button" aria-pressed={page === name} onClick={() => setPage(name)}
               className={cx(
-                "h-11 shrink-0 cursor-pointer rounded-[22px] px-[18px] text-ridm-button whitespace-nowrap",
+                "h-11 shrink-0 cursor-default rounded-[22px] px-[18px] text-ridm-button whitespace-nowrap",
                 "transition-colors duration-150 ease-out active:scale-[0.98]",
                 "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text",
                 page === name
