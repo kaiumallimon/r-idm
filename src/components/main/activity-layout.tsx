@@ -39,6 +39,7 @@ export function ActivityLayout({
   const prevActiveRef = useRef<string[]>(activeIds);
   const holdUntilRef = useRef<Map<string, number>>(new Map());
   const [, setTick] = useState(0);
+  const reduceMotion = useReducedMotion();
 
   // Record finished items for the 4s hold.
   useEffect(() => {
@@ -97,7 +98,6 @@ export function ActivityLayout({
     if (!v) setRenderedIds(desiredIds);
   };
 
-  const reduceMotion = useReducedMotion();
   const layoutTransition = reduceMotion
     ? { duration: 0.18 }
     : { duration: 0.22, ease: [0.2, 0, 0, 1] as const };
