@@ -25,8 +25,8 @@ export interface HintTextProps extends AriaTextProps {
 /** HintText's classes. Input's `errorMessage` reuses the invalid look. */
 export function hintTextClassName(isInvalid: boolean, className?: string) {
   return cx(
-    "pt-px text-caption-1-medium text-text-secondary",
-    isInvalid && "text-text-error-primary",
+    "text-ridm-body text-ridm-muted",
+    isInvalid && "text-ridm-danger",
     className,
   );
 }

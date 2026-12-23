@@ -60,7 +60,7 @@ import { useDismissOnOutsidePress, useTriggerToggle } from "@/utils/use-dismiss-
  * the trigger shows it until something is selected.
  */
 
-export type SelectSize = "sm" | "md";
+export type SelectSize = "sm" | "md" | "capture";
 
 export type SelectVariant = "compact" | "comfortable";
 
@@ -133,16 +133,18 @@ export function Select<T extends object>({
           <AriaButton
             ref={triggerRef}
             className={cx(
-              "flex w-full cursor-pointer items-center justify-between rounded-2lg",
-              "border border-border-button-default bg-background-primary-default shadow-xs",
-              "text-text-primary",
-              "transition-[background-color,border-color,box-shadow,padding,font-size] duration-200 ease",
-              "hover:bg-background-primary-hover hover:border-border-button-hover",
-              "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
-              "disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
-              size === "sm"
-                ? "gap-1 px-[7px] py-1 text-body-2-medium"
-                : "gap-1.5 px-2.5 py-2 text-body-medium",
+              // Borderless control fill, 44px, radius 14 (design.md s5/s6);
+              // `capture` is the 48px capture field. On the ground,
+              // override with triggerClassName="bg-ridm-surface".
+              "flex w-full cursor-pointer items-center justify-between rounded-[14px]",
+              "bg-ridm-control text-ridm-text text-ridm-body",
+              "transition-[background-color,color,opacity] duration-150 ease-out",
+              "hover:bg-ridm-control-hover",
+              "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+              size === "capture"
+                ? "h-12 gap-1.5 rounded-[16px] px-4 py-0"
+                : "h-11 gap-1.5 px-3.5 py-0",
               triggerClassName,
             )}
           >
@@ -156,8 +158,7 @@ export function Select<T extends object>({
             </AriaSelectValue>
             <ChevronDownSmall
               className={cx(
-                "shrink-0 text-text-secondary transition-transform duration-200 ease",
-                size === "sm" ? "size-3.5" : "size-4",
+                "size-4 shrink-0 text-ridm-muted transition-transform duration-200 ease",
                 isOpen && "rotate-180",
               )}
             />
@@ -242,10 +243,10 @@ export function SelectItem({ className, children, ...props }: SelectItemProps) {
         cx(
           MENU_ITEM,
           size === "sm"
-            ? [MENU_ITEM_COMPACT, "text-body-2-medium"]
-            : [variant === "compact" && MENU_ITEM_COMPACT, "text-body-medium"],
+            ? [MENU_ITEM_COMPACT, "text-ridm-body"]
+            : [variant === "compact" && MENU_ITEM_COMPACT, "text-ridm-body"],
           (state.isFocused || state.isSelected) && MENU_ITEM_ACTIVE,
-          state.isDisabled && "cursor-not-allowed text-text-disabled",
+          state.isDisabled && "cursor-not-allowed opacity-50",
           typeof className === "function" ? className(state) : className,
         )
       }

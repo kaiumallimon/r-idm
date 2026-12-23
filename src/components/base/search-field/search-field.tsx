@@ -108,11 +108,11 @@ export function SearchField({
             fieldClassName={cx(shape === "pill" && "rounded-full", fieldClassName)}
             className="[&::-webkit-search-cancel-button]:hidden"
             leadingAddon={
-              // The icon and the light share one 20px box and cross-fade.
-              <span aria-hidden className="relative ms-1 size-5 shrink-0">
+              // The icon and the light share one 16px box and cross-fade.
+              <span aria-hidden className="relative size-4 shrink-0">
                 <Icon
                   className={cx(
-                    "absolute inset-0 size-5 transition-[opacity,scale] duration-200 ease-out",
+                    "absolute inset-0 size-4 transition-[opacity,scale] duration-200 ease-out",
                     isLoading && "scale-75 opacity-0",
                   )}
                 />
@@ -129,7 +129,7 @@ export function SearchField({
             }
             trailingAddon={
               <CloseButton
-                size="2xs"
+                size="xs"
                 aria-label={localize(clearLabel)}
                 aria-hidden={isEmpty || undefined}
                 tabIndex={-1}
@@ -138,7 +138,9 @@ export function SearchField({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={clear}
                 className={cx(
-                  "me-0.5 bg-background-tertiary-hover transition-[opacity,scale,color] duration-150 ease-out",
+                  // Inline clear button: shrinks the 44px CloseButton to
+                  // fit inside the 44px field (Escape also clears).
+                  "size-6 bg-ridm-surface transition-[opacity,scale,color] duration-150 ease-out",
                   isEmpty || isDisabled ? "pointer-events-none scale-50 opacity-0" : "scale-100 opacity-100",
                 )}
               />

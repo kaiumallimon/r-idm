@@ -12,79 +12,24 @@ import { Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readText as readClipboardText } from "@tauri-apps/plugin-clipboard-manager";
 import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
-import { extractUrls, parseBatch, urlLabel } from "./urls";
+import { extractUrls, parseBatch } from "./urls";
 import { CATEGORY_EXTS, categoryDir, categoryOf } from "./categories";
 import { Button } from "@/components/base/buttons/button";
+import { algoLabel, checksumAlgoFor, destDirOf, fmt, fmtEta, friendlyError, numberedName, validatorsMatch, type Download, type Status } from "@/lib/download";
+import { RenameDialog } from "@/components/dialogs/rename-dialog";
+import { RefreshLinkDialog } from "@/components/dialogs/refresh-link-dialog";
+import { PropertiesDialog } from "@/components/dialogs/properties-dialog";
+import { VerifyChecksumDialog } from "@/components/dialogs/verify-checksum-dialog";
+import { DeleteDialog } from "@/components/dialogs/delete-dialog";
+import { DuplicateDialog } from "@/components/dialogs/duplicate-dialog";
+import { ClipboardPrompt } from "@/components/dialogs/clipboard-prompt";
+import { CloseButton } from "@/components/base/buttons/close-button";
+import { Input } from "@/components/base/input/input";
+import { Textarea } from "@/components/base/textarea/textarea";
 import {
   RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
   RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiPlayLine, RiPauseLine, RiFolderOpenLine, RiDeleteBinLine, RiLinksLine, RiFileCopyLine, RiEditLine, RiRestartLine, RiInformationLine, RiAddLine, RiFileLine, RiErrorWarningLine, RiTimeLine, RiImageLine, RiExternalLinkLine, RiShieldCheckLine,
 } from "@remixicon/react";
-
-type Status = "probing" | "ready" | "queued" | "scheduled" | "downloading" | "paused" | "completed" | "failed";
-interface Download {
-  id: string;
-  url: string;
-  filename: string;
-  size: number | null;
-  supportsRange: boolean;
-  downloaded: number;
-  status: Status;
-  error?: string;
-  speed: number;
-  scheduledAt?: number;
-  completedAt?: number;
-  segments: [number, number][];
-  tempOverwrite?: boolean;
-  saveDir?: string;
-  cookie?: string;
-  referer?: string;
-  userAgent?: string;
-  etag?: string;
-  lastModified?: string;
-  expectedChecksum?: string;
-  checksum?: string;
-  checksumAlgo?: string;
-  checksumStatus?: "verified" | "mismatch";
-  speedHistory?: number[];
-  lastTick: number;
-  lastBytes: number;
-}
-
-function fmt(bytes: number | null): string {
-  if (bytes == null) return "unknown";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
-  return `${(bytes / 1073741824).toFixed(2)} GB`;
-}
-
-
-function friendlyError(e: unknown, action: string): string {
-  const msg = String(e);
-  if (/No such file or directory|os error 2|not found/i.test(msg))
-    return `Could not ${action}. The file may have been moved, renamed, or deleted.`;
-  if (/Permission denied|os error 13/i.test(msg))
-    return `Could not ${action}. Permission denied, check the folder permissions.`;
-  if (/already exists|os error 17/i.test(msg))
-    return `Could not ${action}. A file with that name already exists.`;
-  return `Could not ${action}. ${msg}`;
-}
-
-function fmtEta(seconds: number | null): string {
-  if (seconds == null || !isFinite(seconds)) return "";
-  if (seconds < 1) return "almost done";
-  const s = Math.round(seconds);
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const parts: string[] = [];
-  if (d > 0) parts.push(`${d}d`);
-  if (h > 0) parts.push(`${h}h`);
-  if (m > 0) parts.push(`${m}m`);
-  if (sec > 0 || parts.length === 0) parts.push(`${sec}s`);
-  return parts.slice(0, 2).join(" ");
-}
 
 function SpeedGraph({ history, pct, status, speed, segments }: { history: number[]; pct: number; status: string; speed: number; segments: [number, number][] }) {
   const [, force] = useState(0);
@@ -191,53 +136,6 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
     </div>
   );
 }
-
-// Mirror engine validators_match: ETag preferred (weak prefix ignored),
-// Last-Modified fallback, stored-but-now-missing is a mismatch. No stored
-// validators is legacy accept: refresh_resume_url records the new ones
-// into the resume state, so the engine then compares equal.
-function validatorsMatch(se?: string, sm?: string, ce?: string | null, cm?: string | null): boolean {
-  const norm = (v?: string | null) => { const t = v?.trim(); return t ? t : undefined; };
-  const [a, b, c, d] = [norm(se), norm(sm), norm(ce), norm(cm)];
-  if (!a && !b) return true;
-  if (a && c) return a.replace(/^W\//, "").trim() === c.replace(/^W\//, "").trim();
-  if (b && d) return b === d;
-  return false;
-}
-
-function destDirOf(d: Download, base: string): string {
-  return d.saveDir ?? categoryDir(base, d.filename);
-}
-
-
-function numberedName(filename: string, n: number): string {
-  const compound = filename.match(/^(.*?)\.(tar\.(?:gz|bz2|xz|zst|lz4)|tgz)$/i);
-  let base = filename;
-  let ext = "";
-  if (compound) {
-    base = compound[1];
-    ext = `.${compound[2]}`;
-  } else {
-    const dot = filename.lastIndexOf(".");
-    if (dot > 0) {
-      base = filename.slice(0, dot);
-      ext = filename.slice(dot);
-    }
-  }
-  // file (1).zip colliding again becomes file (2).zip, not file (1) (1).zip.
-  base = base.replace(/ \(\d+\)$/, "");
-  return `${base} (${n})${ext}`;
-}
-
-function checksumAlgoFor(hash: string): string | null {
-  const h = hash.trim().toLowerCase();
-  if (!/^[0-9a-f]+$/.test(h)) return null;
-  if (h.length === 32) return "md5";
-  if (h.length === 40) return "sha1";
-  if (h.length === 64) return "sha256";
-  return null;
-}
-const algoLabel = (a?: string) => a === "sha256" ? "SHA-256" : a === "sha1" ? "SHA-1" : a === "md5" ? "MD5" : "Checksum";
 
 export default function App() {
   const [url, setUrl] = useState("");
@@ -932,7 +830,7 @@ export default function App() {
                           <p className="text-sm font-medium">Extension pairing code</p>
                           <p className="text-xs text-zinc-500 mt-0.5">Paste this into the R-IDM Chrome extension popup so it can send downloads to the app. Regenerating disconnects paired extensions until they get the new code.</p>
                           <div className="flex items-center gap-2 mt-3">
-                            <input type="text" readOnly value={bridgeToken.length > 8 ? bridgeToken.slice(0, 4) + "••••••••" + bridgeToken.slice(-4) : bridgeToken ? "••••••••" : ""} autoComplete="off" spellCheck={false} aria-label="Extension pairing code" className="flex-1 min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none" />
+                            <input type="text" readOnly value={bridgeToken.length > 8 ? bridgeToken.slice(0, 4) + "••••••••" + bridgeToken.slice(-4) : bridgeToken ? "••••••••" : ""} autoComplete="off" spellCheck="false" aria-label="Extension pairing code" className="flex-1 min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none" />
                             <Button variant="secondary" onClick={() => { navigator.clipboard.writeText(bridgeToken); setTokenCopied(true); setTimeout(() => setTokenCopied(false), 1500); }}>{tokenCopied ? "Copied" : "Copy"}</Button>
                             <Button variant="secondary" onClick={async () => setBridgeToken(await invoke<string>("regenerate_bridge_token"))}>Regenerate</Button>
                           </div>
@@ -991,74 +889,69 @@ export default function App() {
         <h2 className="text-base font-semibold">{category}</h2>
         <div className="flex items-center gap-3">
           <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
-          <button onClick={() => setNewOpen(true)} title="New download (Ctrl+N)" className="flex items-center gap-1.5 bg-[var(--ridm-accent)] hover:opacity-90 text-zinc-950 font-semibold text-sm px-4 py-2 rounded-lg shrink-0"><RiAddLine className="size-4" />New download</button>
+          <Button onClick={() => setNewOpen(true)} title="New download (Ctrl+N)" leadingIcon={RiAddLine} className="shrink-0">New download</Button>
           <Modal size="md" isOpen={newOpen} onOpenChange={setNewOpen}>
               {({ close }) => (
-                <div className="-m-2">
-                  <div className="flex items-start justify-between px-6 pt-6 pb-5 border-b border-zinc-200 dark:border-zinc-800">
+                <div>
+                  <div className="flex items-start justify-between pb-4">
                     <div className="flex items-center gap-3">
                       <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-11 rounded-xl dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-11 rounded-xl hidden dark:block" />
                       <div>
-                        <h3 className="text-base font-semibold leading-tight">New download</h3>
+                        <h3 className="text-ridm-title">New download</h3>
                         <p className="text-xs text-zinc-500 mt-0.5">Segmented, resumable, fast.</p>
                       </div>
                     </div>
-                    <button onClick={close} aria-label="Close" className="size-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center">×</button>
+                    <CloseButton onClick={close} aria-label="Close" />
                   </div>
-                  <div className="px-6 py-5">
+                  <div>
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{batchMode ? "Download URLs" : "Download URL"}</label>
-                      <div className="flex rounded-lg bg-zinc-100 dark:bg-zinc-900 p-0.5 text-xs font-medium">
-                        <button onClick={() => setBatchMode(false)} className={`px-3 py-1 rounded-md ${!batchMode ? "bg-white dark:bg-zinc-800 shadow-sm" : "text-zinc-500"}`}>Single</button>
-                        <button onClick={() => setBatchMode(true)} className={`px-3 py-1 rounded-md ${batchMode ? "bg-white dark:bg-zinc-800 shadow-sm" : "text-zinc-500"}`}>Batch</button>
-                      </div>
+                      <span className="text-ridm-body font-semibold text-ridm-muted">{batchMode ? "Download URLs" : "Download URL"}</span>
+                      <SegmentedControl aria-label="Download mode" selectedKeys={batchMode ? ["batch"] : ["single"]} onSelectionChange={(keys) => setBatchMode([...keys].includes("batch"))}>
+                        <SegmentedControlItem id="single">Single</SegmentedControlItem>
+                        <SegmentedControlItem id="batch">Batch</SegmentedControlItem>
+                      </SegmentedControl>
                     </div>
                     {batchMode ? (
                       <>
-                        <textarea autoFocus value={batchText} onChange={(e) => setBatchText(e.target.value)}
-                          placeholder={"https://example.com/a.zip\nhttps://example.com/b.zip"} rows={6} spellCheck={false}
-                          className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600 resize-none" />
+                        <Textarea autoFocus value={batchText} onChange={setBatchText} aria-label="Download URLs"
+                          placeholder={"https://example.com/a.zip\nhttps://example.com/b.zip"} rows={6} spellCheck="false" resize="none" className="mt-2" />
                         <p className="text-xs text-zinc-500 mt-1.5">One link per line. {parseBatch(batchText).urls.length} valid{parseBatch(batchText).invalid ? `, ${parseBatch(batchText).invalid} invalid line${parseBatch(batchText).invalid === 1 ? "" : "s"} will be skipped` : ""}. Duplicates already in the list are skipped.</p>
                       </>
                     ) : (
-                      <div className="relative mt-2">
-                        <RiLinksLine className="size-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input autoFocus value={url} onChange={(e) => setUrl(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
-                          placeholder="https://example.com/file.zip"
-                          className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600" />
-                      </div>
+                      <Input autoFocus value={url} onChange={setUrl} aria-label="Download URL" leadingIcon={RiLinksLine}
+                        onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
+                        placeholder="https://example.com/file.zip" className="mt-2" />
                     )}
                     {!batchMode && (
                       <div className="mt-3">
-                        <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Expected checksum (optional)</label>
-                        <input value={expectedChecksum} onChange={(e) => setExpectedChecksum(e.target.value)}
-                          placeholder="SHA-256, SHA-1 or MD5 hash, verified automatically on completion" spellCheck={false}
-                          className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-mono outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600" />
+                        <span className="text-ridm-body font-semibold text-ridm-muted">Expected checksum (optional)</span>
+                        <Input value={expectedChecksum} onChange={setExpectedChecksum} aria-label="Expected checksum"
+                          placeholder="SHA-256, SHA-1 or MD5 hash, verified automatically on completion" spellCheck="false"
+                          className="mt-2" inputClassName="font-mono" />
                         {expectedChecksum.trim() && !checksumAlgoFor(expectedChecksum) && <p className="text-xs text-red-500 mt-1.5">Not a valid MD5 (32), SHA-1 (40) or SHA-256 (64) hex hash, it will be ignored.</p>}
                       </div>
                     )}
                     <div className="mt-4 grid grid-cols-2 gap-3">
-                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3 min-w-0">
+                      <div className="bg-ridm-control rounded-[14px] px-3.5 py-3 min-w-0">
                         <p className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5"><RiFolderLine className="size-3.5" />Saving to</p>
                         <p className="text-xs font-medium mt-1 truncate" title={dir}>{dir}</p>
                       </div>
-                      <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
+                      <div className="bg-ridm-control rounded-[14px] px-3.5 py-3">
                         <p className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5"><RiDownloadLine className="size-3.5" />Segments</p>
                         <p className="text-xs font-medium mt-1">{segments} parallel connections</p>
                       </div>
                     </div>
                   </div>
-                  <div className="px-6 pb-5 -mt-1">
-                    <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500 flex items-center gap-1.5"><RiTimeLine className="size-3.5" />Schedule for later (optional)</label>
+                  <div className="pt-4">
+                    <span className="text-ridm-body font-semibold text-ridm-muted flex items-center gap-1.5"><RiTimeLine className="size-4" />Schedule for later (optional)</span>
                     <div className="mt-2 grid grid-cols-2 gap-3">
-                      <input type="date" aria-label="Schedule date" value={schedDate} onChange={(e) => setSchedDate(e.target.value)} className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
-                      <input type="time" aria-label="Schedule time" value={schedTime} onChange={(e) => setSchedTime(e.target.value)} className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
+                      <Input type="date" aria-label="Schedule date" value={schedDate} onChange={setSchedDate} />
+                      <Input type="time" aria-label="Schedule time" value={schedTime} onChange={setSchedTime} />
                     </div>
                   </div>
-                  <div className="flex justify-end gap-2 px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 rounded-b-3xl">
-                    <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-                    <button onClick={async () => {
+                  <div className="flex justify-end gap-2 pt-5">
+                    <Button variant="secondary" onClick={close}>Cancel</Button>
+                    <Button leadingIcon={RiDownloadLine} onClick={async () => {
                       if (batchMode) {
                         const { urls, invalid } = parseBatch(batchText);
                         const when = scheduleWhen;
@@ -1066,7 +959,7 @@ export default function App() {
                         const { added, skipped, renamed } = await addUrls(urls, when, true);
                         showNotice(`Added ${added} download${added === 1 ? "" : "s"}${renamed ? `, renamed ${renamed} same-named` : ""}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}${invalid ? `, ${invalid} invalid line${invalid === 1 ? "" : "s"}` : ""}.`);
                       } else { addDownload(); close(); }
-                    }} disabled={batchMode ? !parseBatch(batchText).urls.length : !url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{batchMode ? (scheduleWhen > Date.now() ? `Schedule ${parseBatch(batchText).urls.length} downloads` : `Add ${parseBatch(batchText).urls.length} downloads`) : scheduleWhen > Date.now() ? "Schedule download" : "Add download"}</button>
+                    }} disabled={batchMode ? !parseBatch(batchText).urls.length : !url.trim()}>{batchMode ? (scheduleWhen > Date.now() ? `Schedule ${parseBatch(batchText).urls.length} downloads` : `Add ${parseBatch(batchText).urls.length} downloads`) : scheduleWhen > Date.now() ? "Schedule download" : "Add download"}</Button>
                   </div>
                 </div>
               )}
@@ -1207,163 +1100,71 @@ export default function App() {
         </div>
       )}
       {clipPrompt && (
-        <div className="fixed bottom-5 right-5 z-50 w-[360px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xl p-4 animate-[ridm-in_.25s_ease]">
-          <p className="text-sm font-semibold flex items-center gap-2"><RiLinksLine className="size-4 text-[var(--ridm-accent)]" />Download link detected</p>
-          <p className="text-xs text-zinc-500 mt-1 truncate" title={clipPrompt}>{urlLabel(clipPrompt)}</p>
-          <div className="flex justify-end gap-2 mt-3">
-            <Button variant="secondary" onClick={dismissClipPrompt}>Dismiss</Button>
-            <Button onClick={async () => { const u = clipPrompt; dismissClipPrompt(); const { added } = await addUrls([u]); if (added) showNotice("Download added from clipboard."); }}>Add download</Button>
-          </div>
-        </div>
+        <ClipboardPrompt url={clipPrompt} onDismiss={dismissClipPrompt}
+          onAdd={async () => { const u = clipPrompt; dismissClipPrompt(); const { added } = await addUrls([u]); if (added) showNotice("Download added from clipboard."); }} />
       )}
       {notice && !clipPrompt && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-[360px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xl px-4 py-3 text-sm animate-[ridm-in_.25s_ease]">{notice}</div>
+        <div role="status" className="fixed bottom-5 right-5 z-50 max-w-[360px] rounded-[18px] bg-ridm-panel text-ridm-panel-text px-[18px] py-3.5 text-ridm-body animate-[ridm-in_.25s_ease]">{notice}</div>
       )}
       {renaming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setRenaming(null)}>
-          <div className="w-[420px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-3">Rename file</h3>
-            <input value={renameText} onChange={(e) => setRenameText(e.target.value)} autoFocus className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="secondary" onClick={() => setRenaming(null)}>Cancel</Button>
-              <Button onClick={async () => {
-                const name = renameText.trim();
-                if (!name || name === renaming.filename) { setRenaming(null); return; }
-                try {
-                  await invoke("rename_file", { from: `${destDirOf(renaming, dir)}/${renaming.filename}`, to: `${renaming.saveDir ?? categoryDir(dir, name)}/${name}` });
-                  setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
-                  setRenaming(null);
-                } catch (e) { alert(friendlyError(e, "rename the file")); }
-              }}>Rename</Button>
-            </div>
-          </div>
-        </div>
+        <RenameDialog text={renameText} onText={setRenameText} onClose={() => setRenaming(null)}
+          onRename={async () => {
+            const name = renameText.trim();
+            if (!name || name === renaming.filename) { setRenaming(null); return; }
+            try {
+              await invoke("rename_file", { from: `${destDirOf(renaming, dir)}/${renaming.filename}`, to: `${renaming.saveDir ?? categoryDir(dir, name)}/${name}` });
+              setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
+              setRenaming(null);
+            } catch (e) { alert(friendlyError(e, "rename the file")); }
+          }} />
       )}
       {refreshing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => !refreshBusy && setRefreshing(null)}>
-          <div className="w-[460px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-1">Refresh link</h3>
-            <p className="text-sm text-zinc-500 mb-3 break-all">
-              Paste a fresh link for <span className="font-medium text-zinc-700 dark:text-zinc-300">{refreshing.filename}</span>
-              {refreshing.size != null ? ` (${fmt(refreshing.size)})` : ""}. Download resumes from {fmt(refreshing.downloaded)} already downloaded.
-            </p>
-            <input value={refreshUrl} onChange={(e) => { setRefreshUrl(e.target.value); setRefreshRestart(null); }} autoFocus
-              placeholder="https://..." spellCheck={false}
-              onKeyDown={(e) => { if (e.key === "Enter" && refreshUrl.trim() && !refreshBusy) refreshLink(); }}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
-            {refreshError && (
-              <div className="mt-3 flex items-center gap-2.5 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-xl px-3.5 py-2.5 text-xs">
-                <RiErrorWarningLine className="size-4 shrink-0" />
-                <span className="flex-1">{refreshError}</span>
-              </div>
-            )}
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="secondary" onClick={() => setRefreshing(null)}>Cancel</Button>
-              {refreshRestart
-                ? <Button onClick={refreshRestartFromZero} disabled={refreshBusy}>{refreshBusy ? "Restarting..." : "Restart from zero with new link"}</Button>
-                : <Button onClick={refreshLink} disabled={!refreshUrl.trim() || refreshBusy}>{refreshBusy ? "Checking..." : "Refresh and resume"}</Button>}
-            </div>
-          </div>
-        </div>
+        <RefreshLinkDialog download={refreshing} url={refreshUrl}
+          onUrl={(v) => { setRefreshUrl(v); setRefreshRestart(null); }}
+          error={refreshError} restart={!!refreshRestart} busy={refreshBusy}
+          onClose={() => setRefreshing(null)} onRefresh={refreshLink} onRestart={refreshRestartFromZero} />
       )}
       {propsFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setPropsFor(null)}>
-          <div className="w-[460px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-3 break-all">{propsFor.filename}</h3>
-            <dl className="space-y-2 text-sm">
-              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Size</dt><dd>{fmt(propsFor.size)}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Status</dt><dd className="capitalize">{propsFor.status}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-zinc-500">Segments</dt><dd>{propsFor.segments.length || segments}</dd></div>
-              <div><dt className="text-zinc-500 mb-0.5">Save path</dt><dd className="break-all text-xs">{destDirOf(propsFor, dir)}/{propsFor.filename}</dd></div>
-              <div><dt className="text-zinc-500 mb-0.5">URL</dt><dd className="break-all text-xs">{propsFor.url}</dd></div>
-              <div>
-                <dt className="text-zinc-500 mb-0.5">SHA-256</dt>
-                <dd className="break-all text-xs font-mono">{propsFor.checksumAlgo === "sha256" && propsFor.checksum ? propsFor.checksum : "Not computed yet"}</dd>
-                <div className="flex gap-2 mt-2">
-                  <Button variant="secondary" disabled={propsHashBusy} onClick={async () => {
-                    setPropsHashBusy(true);
-                    try {
-                      const hash = await invoke<string>("checksum_file", { path: `${destDirOf(propsFor, dir)}/${propsFor.filename}`, algo: "sha256" });
-                      setDownloads((prev) => prev.map((x) => x.id === propsFor.id ? { ...x, checksum: hash, checksumAlgo: "sha256" } : x));
-                      setPropsFor({ ...propsFor, checksum: hash, checksumAlgo: "sha256" });
-                    } catch (e) { alert(friendlyError(e, "compute the checksum")); }
-                    finally { setPropsHashBusy(false); }
-                  }}>{propsHashBusy ? "Computing..." : "Compute"}</Button>
-                  {propsFor.checksumAlgo === "sha256" && propsFor.checksum && (
-                    <Button variant="secondary" onClick={() => navigator.clipboard.writeText(propsFor.checksum!)}>Copy</Button>
-                  )}
-                </div>
-                {propsFor.expectedChecksum && <p className="text-xs mt-2 break-all"><span className="text-zinc-500">Expected {algoLabel(checksumAlgoFor(propsFor.expectedChecksum) ?? undefined)}:</span> <span className="font-mono">{propsFor.expectedChecksum}</span>{propsFor.checksumStatus && <span className={`ml-2 font-semibold ${propsFor.checksumStatus === "verified" ? "text-emerald-500" : "text-red-500"}`}>{propsFor.checksumStatus === "verified" ? "Verified" : "Mismatch"}</span>}</p>}
-              </div>
-            </dl>
-            <div className="flex justify-end mt-4"><Button variant="secondary" onClick={() => setPropsFor(null)}>Close</Button></div>
-          </div>
-        </div>
+        <PropertiesDialog download={propsFor} dir={dir} segments={segments} hashBusy={propsHashBusy}
+          onClose={() => setPropsFor(null)}
+          onCopyHash={() => navigator.clipboard.writeText(propsFor.checksum!)}
+          onCompute={async () => {
+            setPropsHashBusy(true);
+            try {
+              const hash = await invoke<string>("checksum_file", { path: `${destDirOf(propsFor, dir)}/${propsFor.filename}`, algo: "sha256" });
+              setDownloads((prev) => prev.map((x) => x.id === propsFor.id ? { ...x, checksum: hash, checksumAlgo: "sha256" } : x));
+              setPropsFor({ ...propsFor, checksum: hash, checksumAlgo: "sha256" });
+            } catch (e) { alert(friendlyError(e, "compute the checksum")); }
+            finally { setPropsHashBusy(false); }
+          }} />
       )}
       {verifyFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => !verifyBusy && setVerifyFor(null)}>
-          <div className="w-[500px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-1">Verify checksum</h3>
-            <p className="text-sm text-zinc-500 mb-3 break-all">Paste the expected hash for <span className="font-medium text-zinc-700 dark:text-zinc-300">{verifyFor.filename}</span>. MD5, SHA-1 and SHA-256 are detected by length.</p>
-            <input value={verifyText} onChange={(e) => { setVerifyText(e.target.value); setVerifyResult(null); }} autoFocus
-              placeholder="Expected hash" spellCheck={false}
-              onKeyDown={(e) => { if (e.key === "Enter" && checksumAlgoFor(verifyText) && !verifyBusy) verifyChecksum(); }}
-              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:border-[var(--ridm-accent)]" />
-            {verifyText.trim() && !checksumAlgoFor(verifyText) && <p className="text-xs text-red-500 mt-1.5">Not a valid MD5 (32), SHA-1 (40) or SHA-256 (64) hex hash.</p>}
-            {verifyResult && (
-              <div className={`mt-3 rounded-xl px-3.5 py-2.5 text-xs border ${verifyResult.ok ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 border-red-500/25 text-red-600 dark:text-red-400"}`}>
-                <p className="font-semibold text-sm">{verifyResult.ok ? `✓ ${algoLabel(verifyResult.algo)} matches` : `${algoLabel(verifyResult.algo)} mismatch`}</p>
-                <p className="mt-1.5 break-all font-mono"><span className="font-sans font-medium">Expected:</span> {verifyText.trim().toLowerCase()}</p>
-                <p className="break-all font-mono"><span className="font-sans font-medium">Actual:</span> {verifyResult.actual}</p>
-              </div>
-            )}
-            <div className="flex justify-end gap-2 mt-4">
-              <Button variant="secondary" onClick={() => setVerifyFor(null)}>Close</Button>
-              <Button onClick={verifyChecksum} disabled={!checksumAlgoFor(verifyText) || verifyBusy}>{verifyBusy ? "Computing..." : "Verify"}</Button>
-            </div>
-          </div>
-        </div>
+        <VerifyChecksumDialog download={verifyFor} text={verifyText}
+          onText={(v) => { setVerifyText(v); setVerifyResult(null); }}
+          result={verifyResult} busy={verifyBusy}
+          onClose={() => setVerifyFor(null)} onVerify={verifyChecksum} />
       )}
       {deleting && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
-            <h3 className="text-base font-semibold mb-1">Delete this download?</h3>
-            <p className="text-sm text-zinc-500 break-all mb-4">{deleting.filename} will be removed from the list.</p>
-            <label className="flex items-center gap-2.5 text-sm mb-5 cursor-pointer">
-              <input type="checkbox" checked={deleteSource} onChange={(e) => setDeleteSource(e.target.checked)} className="size-4 accent-red-500" />
-              Also delete the file from disk
-            </label>
-            <div className="flex gap-2 justify-end">
-              <Button variant="secondary" onClick={() => setDeleting(null)}>Cancel</Button>
-              <Button onClick={() => { remove(deleting, deleteSource); setDeleting(null); }}>Delete</Button>
-            </div>
-          </div>
-        </div>
+        <DeleteDialog download={deleting} deleteSource={deleteSource} onDeleteSource={setDeleteSource}
+          onClose={() => setDeleting(null)}
+          onDelete={() => { remove(deleting, deleteSource); setDeleting(null); }} />
       )}
       {duplicate && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
-            <h3 className="text-base font-semibold mb-1">File already exists</h3>
-            <p className="text-sm text-zinc-500 break-all mb-5">{duplicate.filename} already exists in {destDirOf(duplicate, dir)}. What do you want to do?</p>
-            <div className="flex flex-col gap-2">
-              <Button onClick={() => { const d = duplicate; setDuplicate(null); start(d, true, true); }}>Overwrite safely</Button>
-              <Button variant="secondary" onClick={() => {
-                const d = duplicate;
-                const dot = d.filename.lastIndexOf(".");
-                const base = dot > 0 ? d.filename.slice(0, dot) : d.filename;
-                const ext = dot > 0 ? d.filename.slice(dot) : "";
-                let n = 1;
-                const taken = new Set(downloadsRef.current.map((x) => x.filename));
-                while (taken.has(`${base} (${n})${ext}`)) n++;
-                const renamed = { ...d, filename: `${base} (${n})${ext}` };
-                setDownloads((prev) => prev.map((x) => x.id === d.id ? renamed : x));
-                setDuplicate(null);
-                setTimeout(() => start(renamed, true), 0);
-              }}>Keep both (rename copy)</Button>
-              <Button variant="secondary" onClick={() => setDuplicate(null)}>Cancel</Button>
-            </div>
-          </div>
-        </div>
+        <DuplicateDialog download={duplicate} dir={dir} onCancel={() => setDuplicate(null)}
+          onOverwrite={() => { const d = duplicate; setDuplicate(null); start(d, true, true); }}
+          onKeepBoth={() => {
+            const d = duplicate;
+            const dot = d.filename.lastIndexOf(".");
+            const base = dot > 0 ? d.filename.slice(0, dot) : d.filename;
+            const ext = dot > 0 ? d.filename.slice(dot) : "";
+            let n = 1;
+            const taken = new Set(downloadsRef.current.map((x) => x.filename));
+            while (taken.has(`${base} (${n})${ext}`)) n++;
+            const renamed = { ...d, filename: `${base} (${n})${ext}` };
+            setDownloads((prev) => prev.map((x) => x.id === d.id ? renamed : x));
+            setDuplicate(null);
+            setTimeout(() => start(renamed, true), 0);
+          }} />
       )}
       </div>
     </div>

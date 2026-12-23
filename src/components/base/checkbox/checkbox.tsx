@@ -43,9 +43,9 @@ export function Checkbox({ className, children, size = "md", ref, ...props }: Ch
       {...props}
       className={(state) =>
         cx(
-          "group inline-flex items-center select-none",
+          "group inline-flex min-h-11 items-center select-none",
           s.gap,
-          state.isDisabled ? "cursor-not-allowed" : "cursor-pointer",
+          state.isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
           typeof className === "function" ? className(state) : className,
         )
       }
@@ -54,7 +54,7 @@ export function Checkbox({ className, children, size = "md", ref, ...props }: Ch
         <>
           <CheckboxGlyph state={state} size={size} />
           {children !== undefined && children !== null && (
-            <span className={cx(s.label, "text-text-primary")}>{children}</span>
+            <span className={cx(s.label, "text-ridm-text")}>{children}</span>
           )}
         </>
       )}

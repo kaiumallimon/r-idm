@@ -1150,13 +1150,47 @@
   --ridm-badge-programs: #e4e6ee;
   --ridm-badge-other: #e4e6ee;
   --ridm-badge-text: #12141c;
+  --ridm-scrim: rgba(10, 11, 16, 0.5);
+  /* Hover fills: 6% darker in light, 6% lighter in dark (design.md s6).
+     Panel/live surfaces are dark in both themes, so they always lighten. */
+  --ridm-accent-hover: color-mix(in srgb, var(--ridm-accent) 94%, black);
+  --ridm-surface-hover: color-mix(in srgb, var(--ridm-surface) 94%, black);
+  --ridm-control-hover: color-mix(in srgb, var(--ridm-control) 94%, black);
+  --ridm-danger-hover: color-mix(in srgb, var(--ridm-danger) 94%, black);
+  --ridm-live-hover: color-mix(in srgb, var(--ridm-live) 94%, white);
+  --ridm-panel-control-hover: color-mix(in srgb, var(--ridm-panel-control) 94%, white);
+  --ridm-ghost-hover: color-mix(in srgb, var(--ridm-text) 6%, transparent);
+  /* BoardUI accent ramp derived from the chosen accent (design.md s3).
+     --ridm-accent is set on :root (data-accent / inline), so the ramp
+     follows the accent choice; live never changes. */
+  --color-accent-50: color-mix(in srgb, var(--ridm-accent) 8%, white);
+  --color-accent-100: color-mix(in srgb, var(--ridm-accent) 16%, white);
+  --color-accent-200: color-mix(in srgb, var(--ridm-accent) 32%, white);
+  --color-accent-300: color-mix(in srgb, var(--ridm-accent) 52%, white);
+  --color-accent-400: color-mix(in srgb, var(--ridm-accent) 78%, white);
+  --color-accent-500: var(--ridm-accent);
+  --color-accent-600: color-mix(in srgb, var(--ridm-accent) 88%, black);
+  --color-accent-700: color-mix(in srgb, var(--ridm-accent) 74%, black);
+  --color-accent-800: color-mix(in srgb, var(--ridm-accent) 58%, black);
+  --color-accent-900: color-mix(in srgb, var(--ridm-accent) 42%, black);
+  --color-accent-950: color-mix(in srgb, var(--ridm-accent) 28%, black);
   /* BoardUI semantic mapping */
   --color-background-full: var(--ridm-ground);
   --color-background-primary-default: var(--ridm-surface);
   --color-background-secondary-default: var(--ridm-control);
+  --color-background-tertiary-default: var(--ridm-control);
+  --color-background-tertiary-hover: var(--ridm-control-hover);
   --color-text-primary: var(--ridm-text);
   --color-text-secondary: var(--ridm-muted);
-  --color-border-focus-ring: var(--ridm-accent);
+  --color-text-tertiary: var(--ridm-muted);
+  --color-text-placeholder: var(--ridm-muted);
+  --color-foreground-icon-secondary: var(--ridm-muted);
+  --color-foreground-icon-tertiary: var(--ridm-muted);
+  --color-border-button-default: var(--ridm-track);
+  --color-separator-border: var(--ridm-track);
+  --color-segmented-control-background: var(--ridm-control);
+  --color-segmented-control-selected-background: var(--ridm-panel);
+  --color-border-focus-ring: var(--ridm-accent-text);
 }
 .dark {
   --ridm-ground: #0a0b10;
@@ -1170,12 +1204,26 @@
   --ridm-danger-soft: #4a1d27;
   --ridm-success-soft: #163d2a;
   --ridm-drop-soft: #1d2350;
+  --ridm-accent-hover: color-mix(in srgb, var(--ridm-accent) 94%, white);
+  --ridm-surface-hover: color-mix(in srgb, var(--ridm-surface) 94%, white);
+  --ridm-control-hover: color-mix(in srgb, var(--ridm-control) 94%, white);
+  --ridm-danger-hover: color-mix(in srgb, var(--ridm-danger) 94%, white);
   --color-background-full: var(--ridm-ground);
   --color-background-primary-default: var(--ridm-surface);
   --color-background-secondary-default: var(--ridm-control);
+  --color-background-tertiary-default: var(--ridm-control);
+  --color-background-tertiary-hover: var(--ridm-control-hover);
   --color-text-primary: var(--ridm-text);
   --color-text-secondary: var(--ridm-muted);
-  --color-border-focus-ring: var(--ridm-accent);
+  --color-text-tertiary: var(--ridm-muted);
+  --color-text-placeholder: var(--ridm-muted);
+  --color-foreground-icon-secondary: var(--ridm-muted);
+  --color-foreground-icon-tertiary: var(--ridm-muted);
+  --color-border-button-default: var(--ridm-track);
+  --color-separator-border: var(--ridm-track);
+  --color-segmented-control-background: var(--ridm-control);
+  --color-segmented-control-selected-background: var(--ridm-panel);
+  --color-border-focus-ring: var(--ridm-accent-text);
 }
 /* Accent choices (design.md section 3); live never changes */
 :root[data-accent="Cobalt"] { --ridm-accent: #2f46f5; --ridm-accent-on: #ffffff; }
@@ -1206,6 +1254,16 @@
   --color-ridm-danger-soft: var(--ridm-danger-soft);
   --color-ridm-success-soft: var(--ridm-success-soft);
   --color-ridm-drop-soft: var(--ridm-drop-soft);
+  --color-ridm-accent-on: var(--ridm-accent-on);
+  --color-ridm-live-text: var(--ridm-live-text);
+  --color-ridm-scrim: var(--ridm-scrim);
+  --color-ridm-accent-hover: var(--ridm-accent-hover);
+  --color-ridm-surface-hover: var(--ridm-surface-hover);
+  --color-ridm-control-hover: var(--ridm-control-hover);
+  --color-ridm-danger-hover: var(--ridm-danger-hover);
+  --color-ridm-live-hover: var(--ridm-live-hover);
+  --color-ridm-panel-control-hover: var(--ridm-panel-control-hover);
+  --color-ridm-ghost-hover: var(--ridm-ghost-hover);
   --font-ui: var(--font-ui);
   --font-display: var(--font-display);
 }

@@ -71,29 +71,25 @@ export interface TextareaBaseProps
 }
 
 const textareaStyles = sortCx({
+  // Same borderless control fill as Input (design.md s3/s5/s6).
   field: [
     "relative flex w-full flex-col",
-    "rounded-2lg",
-    "bg-background-tertiary-default text-foreground-icon-tertiary",
-    "ring-2 ring-inset ring-transparent",
-    "transition-[background-color,box-shadow,color] duration-[var(--input-transition-ms)] ease",
+    "rounded-[14px]",
+    "bg-ridm-control text-ridm-muted",
+    "outline-none transition-[background-color,color,opacity] duration-150 ease-out",
   ].join(" "),
 
-  // Matches Input's insets, so a stacked input and textarea share one edge:
-  // 8px shell + 4px on the control = 12px to the text (10px at `small`).
   fieldSize: {
-    medium: "p-2",
-    small: "px-1.5 py-2",
+    medium: "px-3.5 py-3",
+    small: "px-3.5 py-3",
+    capture: "rounded-[16px] px-4 py-3.5",
   },
 
   textarea: [
-    "block w-full min-w-0 bg-transparent border-0 outline-none m-0 p-0 px-1",
-    "font-sans text-body-regular text-text-primary",
-    "placeholder:text-text-tertiary",
-    "focus:placeholder:text-text-primary",
-    "disabled:text-input-disabled-text disabled:placeholder:text-input-disabled-text",
+    "block w-full min-w-0 bg-transparent border-0 outline-none m-0 p-0",
+    "font-sans text-ridm-body text-ridm-text",
+    "placeholder:text-ridm-muted",
     "disabled:cursor-not-allowed",
-    "aria-invalid:placeholder:text-text-error-placeholder",
   ].join(" "),
 
   resize: {
@@ -102,11 +98,11 @@ const textareaStyles = sortCx({
   },
 
   footer: "flex w-full items-start justify-between gap-3",
-  count: "ms-auto shrink-0 pt-px text-caption-1-medium text-text-tertiary tabular-nums",
+  count: "ms-auto shrink-0 text-ridm-body text-ridm-muted tabular-nums",
 });
 
 /** Fallback line box for `text-body-regular` (14/20) before styles resolve. */
-const FALLBACK_LINE_HEIGHT = 20;
+const FALLBACK_LINE_HEIGHT = 18;
 
 export function TextareaBase({
   size: sizeProp,
@@ -165,22 +161,16 @@ export function TextareaBase({
         cx(
           textareaStyles.field,
           textareaStyles.fieldSize[size],
-          // Hover: idle, no focus, no disabled, no invalid
           isHovered &&
             !isFocusWithin &&
             !isDisabled &&
             !isInvalid &&
-            "ring-border-button-hover",
-          // Focus wins over hover
+            "bg-ridm-control-hover",
           isFocusWithin &&
             !isDisabled &&
-            !isInvalid &&
-            "ring-border-button-active",
-          // Disabled
-          isDisabled &&
-            "bg-input-disabled-background text-input-disabled-foreground",
-          // Invalid
-          isInvalid && "bg-background-tertiary-error text-foreground-icon-error",
+            "outline-2 outline-offset-2 outline-ridm-accent-text",
+          isDisabled && "opacity-50",
+          isInvalid && "bg-ridm-danger-soft",
           ctx.fieldClassName,
           fieldClassName,
         )
@@ -306,7 +296,7 @@ export function Textarea({
                 <span
                   className={cx(
                     textareaStyles.count,
-                    isInvalid && "text-text-error-primary",
+                    isInvalid && "text-ridm-danger",
                   )}
                 >
                   {maxLength ? `${count}/${maxLength}` : count}

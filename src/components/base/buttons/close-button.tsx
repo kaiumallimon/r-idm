@@ -63,17 +63,20 @@ const GLYPH_INSET: Record<CloseButtonSize, number> = {
 const styles = sortCx({
   base: [
     "inline-flex shrink-0 items-center justify-center rounded-full",
-    "bg-background-tertiary-default text-foreground-icon-secondary",
+    "bg-ridm-control text-ridm-muted",
     "select-none cursor-pointer",
-    "transition-colors duration-150 ease",
-    "hover:text-text-primary",
-    "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
+    "transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98]",
+    "hover:bg-ridm-control-hover hover:text-ridm-text",
+    "disabled:cursor-not-allowed disabled:opacity-50",
+    "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text",
   ].join(" "),
+  // 44px hit target at every size (design.md s5); the glyph still scales
+  // with the size prop. Inline uses (search clear) shrink via className.
   container: {
-    "2xs": "size-4",
-    xs: "size-5",
-    sm: "size-6",
-    md: "size-8",
+    "2xs": "size-11",
+    xs: "size-11",
+    sm: "size-11",
+    md: "size-11",
   },
 });
 

@@ -46,7 +46,7 @@ export function Label({
       {...props}
       className={cx(
         "flex cursor-default items-center gap-0.5",
-        "text-body-medium text-text-primary",
+        "text-ridm-body text-ridm-muted",
         className,
       )}
     >
@@ -54,14 +54,14 @@ export function Label({
       {isRequired && (
         <span
           aria-hidden="true"
-          className="text-body-medium text-text-error-primary"
+          className="text-ridm-body text-ridm-danger"
         >
           *
         </span>
       )}
       {tooltip && (
         <RiInformationFill
-          className="size-4 shrink-0 text-foreground-icon-quaternary"
+          className="size-4 shrink-0 text-ridm-muted"
           aria-hidden
         />
       )}

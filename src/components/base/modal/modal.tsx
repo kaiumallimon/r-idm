@@ -68,16 +68,16 @@ export type ModalSize = "sm" | "md" | "lg" | "xl";
 const styles = sortCx({
   overlay: "group/modal fixed inset-x-0 top-0 z-100 flex h-(--visual-viewport-height) items-center justify-center p-4 sm:p-6",
   backdrop: [
-    "absolute inset-0 bg-black/70",
-    "transition-opacity duration-300 ease-out",
+    "absolute inset-0 bg-ridm-scrim",
+    "transition-opacity duration-[180ms] ease-out",
     "group-data-[entering]/modal:opacity-0 group-data-[exiting]/modal:opacity-0",
   ].join(" "),
   modal: [
     "relative flex max-h-full w-full flex-col outline-none",
-    "transform-gpu transition-[opacity,scale,filter] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+    "transform-gpu transition-[opacity,scale] duration-[180ms] ease-out",
     "data-[entering]:opacity-0 data-[exiting]:opacity-0",
-    "motion-safe:data-[entering]:scale-[0.85] motion-safe:data-[entering]:blur-[4px]",
-    "motion-safe:data-[exiting]:scale-[0.85] motion-safe:data-[exiting]:blur-[4px]",
+    "motion-safe:data-[entering]:scale-[0.97]",
+    "motion-safe:data-[exiting]:scale-[0.97]",
   ].join(" "),
   dialog: [
     // overflow-CLIP, not hidden: a hidden box is still programmatically
@@ -85,20 +85,20 @@ const styles = sortCx({
     // scroll the whole panel instead (see Settings Modal).
     // 16px all round (the header, body and footer carry the matching px-4),
     // and 8px between the three: content starts 12px under the title's line.
-    "flex min-h-0 flex-col gap-2 overflow-clip py-4 outline-none",
-    // Settings Modal's surface: page white in light mode, and in dark mode a
-    // ground darker than the inputs and menus it holds, so they keep an edge.
-    "rounded-3xl border border-separator-border bg-background-full shadow-xs",
+    // Dialog (design.md s6): surface, radius 24, padding 20, gap 10, no border.
+    "flex min-h-0 flex-col gap-2.5 overflow-clip p-5 outline-none",
+    "rounded-[24px] bg-ridm-surface text-ridm-text",
   ].join(" "),
+  // sm is the standard 460px dialog; md is the 480px Add dialog.
   size: {
-    sm: "max-w-[400px]",
+    sm: "max-w-[460px]",
     md: "max-w-[480px]",
     lg: "max-w-[640px]",
     xl: "max-w-[800px]",
   },
   icon: {
-    default: "bg-background-tertiary-default text-foreground-icon-secondary",
-    danger: "bg-notification-error-background text-notification-error-foreground",
+    default: "bg-ridm-control text-ridm-muted",
+    danger: "bg-ridm-danger-soft text-ridm-danger",
   },
 });
 
@@ -142,7 +142,7 @@ export function ModalTrigger({ children, ...props }: ModalTriggerProps) {
 /* -------------------------------------------------------------------- modal */
 
 export interface ModalProps extends Omit<ModalOverlayProps, "children" | "className" | "style"> {
-  /** Panel width: 400, 480 (default), 640, or 800px. */
+  /** Panel width: 460 (default dialog), 480 (Add), 640, or 800px. */
   size?: ModalSize;
   /** `alertdialog` for confirmations that interrupt the user; see AlertDialog. */
   role?: "dialog" | "alertdialog";
@@ -156,7 +156,7 @@ export interface ModalProps extends Omit<ModalOverlayProps, "children" | "classN
 }
 
 export function Modal({
-  size = "md",
+  size = "sm",
   role,
   "aria-label": ariaLabel,
   className,
@@ -252,7 +252,7 @@ export function ModalHeader({
   }, [hasDescription, setDescribed]);
 
   return (
-    <div className={cx("flex shrink-0 items-start gap-3 px-4", className)}>
+    <div className={cx("flex shrink-0 items-start gap-3", className)}>
       <div className="flex min-w-0 flex-1 flex-col">
         {Icon ? (
           <span className={cx("mb-3 flex size-10 shrink-0 items-center justify-center rounded-full", styles.icon[tone])}>
@@ -262,18 +262,18 @@ export function ModalHeader({
         {/* A label, not a headline: Body 1/Medium in a 28px row (py-1), so
             what the panel holds leads. The row is also what the 24px close
             button centres on, and its bottom 4px spaces the description. */}
-        <AriaHeading slot="title" className="py-1 text-body-medium text-text-primary">
+        <AriaHeading slot="title" className="text-ridm-title text-ridm-text">
           {title}
         </AriaHeading>
         {hasDescription ? (
-          <p id={context?.descriptionId} className="text-body-regular text-text-secondary">
+          <p id={context?.descriptionId} className="text-ridm-body text-ridm-muted">
             {description}
           </p>
         ) : null}
         {children}
       </div>
       {showCloseButton ? (
-        <CloseButton size="sm" aria-label={closeLabel} onClick={close} className="mt-0.5 -me-1 shrink-0" />
+        <CloseButton size="md" aria-label={closeLabel} onClick={close} className="-mt-2 -me-2 shrink-0" />
       ) : null}
     </div>
   );
@@ -300,17 +300,17 @@ export function ModalBody({ className, children }: ModalBodyProps) {
   return (
     // flex-1 fills a full-height panel (Drawer) and is inert in an
     // auto-height one: a 0% basis against an indefinite height acts as auto.
-    <div className="group/body relative flex min-h-0 flex-1 flex-col last:-mb-4">
+    <div className="group/body relative flex min-h-0 flex-1 flex-col last:-mb-5">
       <div
         onScroll={fade.onScroll}
         className={cx(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-1 text-body-regular text-text-secondary group-last/body:pb-4",
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain text-ridm-body text-ridm-muted group-last/body:pb-5",
           className,
         )}
       >
         {children}
       </div>
-      <ScrollFade progress={fade.progress} surfaceClassName="from-background-full" />
+      <ScrollFade progress={fade.progress} surfaceClassName="from-ridm-surface" />
     </div>
   );
 }
@@ -322,7 +322,7 @@ export function ModalFooter({ className, children }: { className?: string; child
         // Stacked full-width on phones (primary action on top), a trailing
         // row from sm up. 8px extra over the dialog's gap-2 sets the actions
         // 16px from the content, the panel's own inset.
-        "mt-2 flex shrink-0 flex-col-reverse gap-2 px-4 sm:flex-row sm:items-center sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end",
         className,
       )}
     >

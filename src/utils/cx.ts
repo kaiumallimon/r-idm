@@ -33,10 +33,29 @@ const TEXT_STYLE_SUFFIXES = TEXT_FAMILIES.flatMap((family) =>
   TEXT_WEIGHTS.map((weight) => `${family}-${weight}`),
 );
 
+/* R-IDM composite type utilities (styles/typography.css, design.md s4).
+   Without these, tailwind-merge treats e.g. `text-ridm-button` as a text
+   colour and drops it next to `text-ridm-accent-on`. */
+const RIDM_TEXT_STYLES = [
+  "speed-hero",
+  "stat-total",
+  "size-hero",
+  "speed-lane",
+  "stepper-value",
+  "empty-title",
+  "app-title",
+  "ridm-title",
+  "ridm-section",
+  "item-title",
+  "ridm-body",
+  "ridm-button",
+  "ridm-badge",
+] as const;
+
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
-      "font-size": [{ text: TEXT_STYLE_SUFFIXES }],
+      "font-size": [{ text: [...TEXT_STYLE_SUFFIXES, ...RIDM_TEXT_STYLES] }],
     },
   },
 });

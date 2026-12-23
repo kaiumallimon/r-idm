@@ -1,6 +1,7 @@
 "use client";
 
 import { useDirection } from "@/components/foundations/direction/direction";
+import { createContext, useContext } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import {
@@ -36,6 +37,8 @@ const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffec
  * selected segment reads only through its text weight/color.
  */
 export type SegmentedControlVariant = "solid" | "plain";
+
+const SegmentedVariantContext = createContext<SegmentedControlVariant>("solid");
 
 export interface SegmentedControlProps
   extends Omit<AriaToggleButtonGroupProps, "selectionMode" | "disallowEmptySelection"> {
@@ -92,8 +95,8 @@ export function SegmentedControl({ className, children, variant = "solid", ref, 
       {...props}
       className={(state) =>
         cx(
-          "relative inline-flex items-start gap-0.5 rounded-2lg",
-          variant === "solid" && "bg-segmented-control-background p-1",
+          "relative inline-flex items-start gap-1 rounded-full",
+          variant === "solid" && "bg-ridm-control p-1",
           typeof className === "function" ? className(state) : className,
         )
       }
@@ -101,7 +104,7 @@ export function SegmentedControl({ className, children, variant = "solid", ref, 
       {variant === "solid" && thumb && (
         <span
           aria-hidden
-          className="pointer-events-none absolute left-0 top-0 rounded-md bg-segmented-control-selected-background shadow-2xs transition-[transform,width,height] duration-200 ease"
+          className="pointer-events-none absolute left-0 top-0 rounded-full bg-ridm-panel transition-[transform,width,height] duration-200 ease"
           style={{
             transform: `translate(${thumb.left}px, ${thumb.top}px)`,
             width: thumb.width,
@@ -109,7 +112,9 @@ export function SegmentedControl({ className, children, variant = "solid", ref, 
           }}
         />
       )}
-      {children}
+      <SegmentedVariantContext.Provider value={variant}>
+        {children}
+      </SegmentedVariantContext.Provider>
     </AriaToggleButtonGroup>
   );
 }
@@ -125,18 +130,21 @@ export function SegmentedControlItem({
   ref,
   ...props
 }: SegmentedControlItemProps) {
+  const variant = useContext(SegmentedVariantContext);
   return (
     <AriaToggleButton
       ref={ref}
       {...props}
       className={(state) =>
         cx(
-          "relative z-10 inline-flex cursor-pointer items-center justify-center rounded-md px-2.5 py-1 text-center whitespace-nowrap",
-          "transition-colors duration-200 ease",
-          "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+          "relative z-10 inline-flex h-11 cursor-pointer items-center justify-center rounded-full px-[18px] py-0 text-center whitespace-nowrap text-ridm-button",
+          "transition-colors duration-150 ease-out active:scale-[0.98]",
+          "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text",
           state.isSelected
-            ? "text-body-medium text-text-primary"
-            : "text-body-regular text-text-secondary hover:text-text-primary",
+            ? variant === "solid"
+              ? "text-ridm-panel-text"
+              : "text-ridm-text"
+            : "text-ridm-muted hover:text-ridm-text",
           state.isDisabled && "cursor-not-allowed opacity-50",
           typeof className === "function" ? className(state) : className,
         )

@@ -49,7 +49,7 @@ import { cx, sortCx } from "@/utils/cx";
  * Visuals stay 1:1 with Figma — see `styles/theme.css` for the tokens.
  */
 
-export type InputSize = "medium" | "small";
+export type InputSize = "medium" | "small" | "capture";
 
 type IconComponent = ComponentType<{
   className?: string;
@@ -132,39 +132,39 @@ export interface InputBaseProps extends Omit<AriaInputProps, "size" | "className
 }
 
 const inputStyles = sortCx({
+  // Borderless control fill on a surface (design.md s3/s5/s6): 44px high,
+  // radius 14, padding 0 14. On the ground, override the fill with
+  // fieldClassName="bg-ridm-surface". `capture` is the 48px capture field.
   field: [
     "relative flex w-full items-center",
-    "rounded-2lg",
-    "bg-background-tertiary-default text-foreground-icon-tertiary",
-    "ring-2 ring-inset ring-transparent",
-    "transition-[background-color,box-shadow,color] duration-[var(--input-transition-ms)] ease",
+    "rounded-[14px]",
+    "bg-ridm-control text-ridm-muted",
+    "outline-none transition-[background-color,color,opacity] duration-150 ease-out",
   ].join(" "),
 
   fieldSize: {
-    medium: "p-2",                // 8px all sides → h auto = 36
-    small:  "h-8 px-1.5 py-2",    // 32 / 6 / 8
+    medium: "h-11 px-3.5 py-0",
+    small: "h-11 px-3.5 py-0",
+    capture: "h-12 rounded-[16px] px-4 py-0",
   },
 
-  // When a leadingAddon is present (Phone basic): tighten left padding.
   fieldWithAddonSize: {
-    medium: "h-9 ps-1 pe-2 py-2", // 36 / 4 / 8 / 8
-    small:  "h-8 ps-1 pe-1.5 py-2",
+    medium: "h-11 ps-3.5 pe-3.5 py-0",
+    small: "h-11 ps-3.5 pe-3.5 py-0",
+    capture: "h-12 rounded-[16px] ps-4 pe-4 py-0",
   },
 
   content: "flex w-full items-center gap-2 min-w-0",
-  leftSection: "flex flex-1 items-center gap-0.5 min-w-0",
+  leftSection: "flex flex-1 items-center gap-1.5 min-w-0",
 
   input: [
     "min-w-0 flex-1 bg-transparent border-0 outline-none p-0 m-0",
-    "font-sans text-body-regular text-text-primary",
-    "placeholder:text-text-tertiary",
-    "focus:placeholder:text-text-primary",
-    "disabled:text-input-disabled-text disabled:placeholder:text-input-disabled-text",
+    "font-sans text-ridm-body text-ridm-text",
+    "placeholder:text-ridm-muted",
     "disabled:cursor-not-allowed",
-    "aria-invalid:placeholder:text-text-error-placeholder",
   ].join(" "),
 
-  icon: "size-5 shrink-0",
+  icon: "size-4 shrink-0",
 });
 
 /**
@@ -195,13 +195,15 @@ export function inputFieldClassName(
     inputStyles.field,
     hasAddon ? inputStyles.fieldWithAddonSize[size] : inputStyles.fieldSize[size],
     // Hover: idle, no focus, no disabled, no invalid
-    isHovered && !isFocusWithin && !isDisabled && !isInvalid && "ring-border-button-hover",
-    // Focus wins over hover
-    isFocusWithin && !isDisabled && !isInvalid && "ring-border-button-active",
+    isHovered && !isFocusWithin && !isDisabled && !isInvalid && "bg-ridm-control-hover",
+    // Focus: 2px accent-text outline, 2px offset (design.md s12)
+    isFocusWithin &&
+      !isDisabled &&
+      "outline-2 outline-offset-2 outline-ridm-accent-text",
     // Disabled
-    isDisabled && "bg-input-disabled-background text-input-disabled-foreground",
+    isDisabled && "opacity-50",
     // Invalid
-    isInvalid && "bg-background-tertiary-error text-foreground-icon-error",
+    isInvalid && "bg-ridm-danger-soft",
   );
 }
 

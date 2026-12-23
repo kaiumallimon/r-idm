@@ -6,8 +6,8 @@ export const checkboxSizes: Record<
   CheckboxSize,
   { box: string; glyph: string; label: string; gap: string }
 > = {
-  md: { box: "size-4", glyph: "size-4", label: "text-body-medium", gap: "gap-2" },
-  sm: { box: "size-3.5", glyph: "size-3.5", label: "text-body-2-medium", gap: "gap-1.5" },
+  md: { box: "size-5", glyph: "size-5", label: "text-ridm-body", gap: "gap-2" },
+  sm: { box: "size-[18px]", glyph: "size-[18px]", label: "text-ridm-body", gap: "gap-1.5" },
 };
 
 export interface CheckboxGlyphState {
@@ -38,29 +38,29 @@ export function CheckboxGlyph({
     <span
       aria-hidden
       className={cx(
-        "flex shrink-0 items-center justify-center rounded-sm",
-        "transition-[background-color,border-color,box-shadow] duration-150 ease",
+        "flex shrink-0 items-center justify-center rounded-[6px]",
+        "transition-[background-color,color] duration-150 ease-out",
         s.box,
         isMarked
           ? cx(
-              "bg-linear-to-b shadow-checkbox-selected",
-              hover ? "from-accent-400 to-accent-500" : "from-accent-500 to-accent-600",
+              "text-ridm-accent-on",
+              hover ? "bg-ridm-accent-hover" : "bg-ridm-accent",
             )
-          : cx(
-              "border bg-background-primary-default shadow-xs",
-              hover ? "border-border-checkbox-hover" : "border-border-checkbox-default",
-            ),
+          : hover
+            ? "bg-ridm-control-hover"
+            : "bg-ridm-control",
         isDisabled && "opacity-50",
-        isFocusVisible && "ring-2 ring-border-focus-ring ring-offset-2",
+        isFocusVisible &&
+          "outline-2 outline-offset-2 outline-ridm-accent-text",
       )}
     >
       <svg viewBox="0 0 16 16" fill="none" className={s.glyph}>
         {isIndeterminate ? (
-          <path d="M4.5 8H8H11.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
+          <path d="M4.5 8H8H11.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         ) : isSelected ? (
           <path
             d="M4 7.7002L6.64645 10.3466C6.84171 10.5419 7.15829 10.5419 7.35355 10.3466L12 5.7002"
-            stroke="white"
+            stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
