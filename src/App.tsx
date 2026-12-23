@@ -208,6 +208,7 @@ export default function App() {
       const saved = JSON.parse(localStorage.getItem("ridm-downloads") ?? "[]") as Download[];
       return saved.map((d) => ({
         ...d,
+        cookie: undefined,
         status: d.status === "downloading" || d.status === "probing" ? "paused" : d.status,
         speed: 0,
         lastTick: Date.now(),
@@ -218,7 +219,7 @@ export default function App() {
     }
   });
   useEffect(() => {
-    localStorage.setItem("ridm-downloads", JSON.stringify(downloads));
+    localStorage.setItem("ridm-downloads", JSON.stringify(downloads.map((d) => ({ ...d, cookie: undefined }))));
   }, [downloads]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -292,7 +293,7 @@ export default function App() {
                 invoke("replace_file", { from: `${categoryDir(dirRef.current, d.filename)}/${d.filename}.ridm-part`, to: `${categoryDir(dirRef.current, d.filename)}/${d.filename}` }).catch((e) => alert(friendlyError(e, "finish replacing the file")));
               }
               void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
-              return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now() };
+              return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now(), cookie: undefined };
             }
             if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
             if (status === "paused") return { ...d, status: "paused", speed: 0 };

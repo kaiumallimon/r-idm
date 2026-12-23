@@ -289,8 +289,11 @@ restarts.
 - **Cookies stay local.** When the extension passes site cookies to R-IDM,
   they travel over that localhost connection and are used only as a header on
   the request to the original download server, the same request your browser
-  would have made. They are never sent anywhere else and never stored in the
-  download list.
+  would have made. They are never sent anywhere else, held in memory only,
+  and never written to disk: not in the download list, not in resume state.
+  They are dropped when the download completes or the app closes, so after
+  an app restart a paused logged-in download may need a fresh capture from
+  the browser to resume.
 - **Your data is local files.** The download list and settings are stored in
   the app's local storage; resume state is a small JSON file in the hidden
   `.ridm/` folder next to your downloads. Deleting those deletes the data.
