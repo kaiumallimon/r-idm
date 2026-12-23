@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { categoryDir } from "@/categories";
-import { checksumAlgoFor, destDirOf, friendlyError, numberedName, sanitizeFilename, type Download, type Status } from "@/lib/download";
+import { checksumAlgoFor, destDirOf, downloadFailureMessage, friendlyError, numberedName, sanitizeFilename, type Download, type Status } from "@/lib/download";
 
 export type StartDownload = (d: Download, force?: boolean, tempOverwrite?: boolean) => Promise<void>;
 
@@ -109,10 +109,11 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now(), cookie: undefined };
             }
             if (status === "failed") {
-              if (d.status !== "failed") showError(`Failed · ${d.filename}${error ? ` · ${error}` : ""}`);
+              if (pauseIntentRef.current.delete(id)) return { ...d, status: "paused" as Status, speed: 0 };
+              if (d.status !== "failed") showError("Failed · " + d.filename + " · " + downloadFailureMessage(error));
               return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
             }
-            if (status === "paused") return { ...d, status: "paused", speed: 0 };
+            if (status === "paused") { pauseIntentRef.current.delete(id); return { ...d, status: "paused", speed: 0 }; }
             const now = Date.now();
             const dt = (now - d.lastTick) / 1000;
             let speed = d.speed;

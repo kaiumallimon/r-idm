@@ -58,6 +58,7 @@ export function useDownloadActions({
       setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "paused" as Status, speed: 0 } : x));
       return;
     }
+    pauseIntentRef.current.add(d.id);
     await invoke("pause_download", { id: d.id });
   }
 

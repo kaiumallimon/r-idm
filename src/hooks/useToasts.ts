@@ -12,7 +12,7 @@ export function useToasts() {
   }, []);
   const showNotice = useCallback((message: string, kind: ToastKind = "info") => {
     const id = nextId.current++;
-    setToasts((prev) => [...prev.slice(-2), { id, kind, message }]);
+    setToasts((prev) => [...prev.filter((t) => !(t.kind === kind && t.message === message)).slice(-2), { id, kind, message }]);
     if (kind === "info") setTimeout(() => dismissToast(id), 6000);
   }, [dismissToast]);
   const showError = useCallback((message: string) => showNotice(message, "error"), [showNotice]);

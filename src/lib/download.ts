@@ -50,6 +50,24 @@ export function friendlyError(e: unknown, action: string): string {
   return `Could not ${action}. ${msg}`;
 }
 
+/** Human download failure, raw engine text (with signed URL) stays in
+ *  Download.error for Properties; toasts/meta show this instead. */
+export function downloadFailureMessage(error?: string | null): string {
+  const msg = String(error ?? "");
+  const code = msg.match(/(4\d\d|5\d\d)/)?.[1];
+  if (code === "404" || code === "410") return "Link not found (" + code + "). Refresh the link or check the source.";
+  if (code === "401" || code === "403") return "Access denied (" + code + "). The link may have expired; refresh it from the browser.";
+  if (code === "429") return "Server is rate limiting (429). Wait a bit, then resume.";
+  if (code && code.startsWith("5")) return "Server error (" + code + "). Try again later.";
+  if (code) return "Server rejected the download (" + code + "). Refresh the link or check the source.";
+  if (/dns|name resolution|failed to lookup/i.test(msg)) return "Could not reach the server. Check your connection and resume.";
+  if (/timed? ?out|connection.*(reset|refused|closed)|network|error sending request/i.test(msg)) return "Connection interrupted. Check your network and resume.";
+  if (/permission denied|os error 13/i.test(msg)) return "Permission denied. Check the download folder permissions.";
+  if (/no space|os error 28/i.test(msg)) return "Not enough disk space to finish this download.";
+  const clean = msg.replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, " ").trim();
+  return clean && clean.length <= 120 ? clean : "Download failed. Refresh the link or try again.";
+}
+
 export function fmtEta(seconds: number | null): string {
   if (seconds == null || !isFinite(seconds)) return "";
   if (seconds < 1) return "almost done";

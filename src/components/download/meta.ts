@@ -1,4 +1,4 @@
-import { fmt, fmtEta, type Download } from "@/lib/download";
+import { downloadFailureMessage, fmt, fmtEta, type Download } from "@/lib/download";
 
 export function percentOf(d: Download): number | null {
   if (!d.size || d.size <= 0) return null;
@@ -45,7 +45,7 @@ export function stateLabel(d: Download): string {
     case "ready":
       return "Ready";
     case "failed":
-      return d.error ? `Failed · ${d.error}` : "Failed";
+      return "Failed · " + downloadFailureMessage(d.error);
     case "completed":
       if (d.checksumStatus === "mismatch") return "Completed · checksum mismatch";
       if (d.checksumStatus === "verified") return "Completed · checksum verified";
