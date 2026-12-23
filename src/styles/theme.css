@@ -1138,6 +1138,13 @@
   --ridm-accent: #2f46f5;
   --ridm-accent-text: #2f46f5;
   --ridm-accent-on: #ffffff;
+  /* Accent swatches (design.md s3): fill / text on fill */
+  --ridm-swatch-cobalt: #2f46f5; --ridm-swatch-cobalt-on: #ffffff;
+  --ridm-swatch-emerald: #10b981; --ridm-swatch-emerald-on: #12141c;
+  --ridm-swatch-violet: #7c3aed; --ridm-swatch-violet-on: #ffffff;
+  --ridm-swatch-rose: #f43f5e; --ridm-swatch-rose-on: #12141c;
+  --ridm-swatch-amber: #f59e0b; --ridm-swatch-amber-on: #12141c;
+  --ridm-swatch-cyan: #06b6d4; --ridm-swatch-cyan-on: #12141c;
   --ridm-danger: #c6283d;
   --ridm-danger-soft: #ffe0e4;
   --ridm-danger-on-panel: #ff8fa3;
@@ -1228,15 +1235,21 @@
   --color-border-focus-ring: var(--ridm-accent-text);
 }
 /* Accent choices (design.md section 3); live never changes */
-:root[data-accent="Cobalt"] { --ridm-accent: #2f46f5; --ridm-accent-on: #ffffff; }
-:root[data-accent="Emerald"] { --ridm-accent: #10b981; --ridm-accent-on: #12141c; }
-:root[data-accent="Violet"] { --ridm-accent: #7c3aed; --ridm-accent-on: #ffffff; }
-:root[data-accent="Rose"] { --ridm-accent: #f43f5e; --ridm-accent-on: #12141c; }
-:root[data-accent="Amber"] { --ridm-accent: #f59e0b; --ridm-accent-on: #12141c; }
-:root[data-accent="Cyan"] { --ridm-accent: #06b6d4; --ridm-accent-on: #12141c; }
+:root[data-accent="Cobalt"] { --ridm-accent: var(--ridm-swatch-cobalt); --ridm-accent-on: var(--ridm-swatch-cobalt-on); }
+:root[data-accent="Emerald"] { --ridm-accent: var(--ridm-swatch-emerald); --ridm-accent-on: var(--ridm-swatch-emerald-on); }
+:root[data-accent="Violet"] { --ridm-accent: var(--ridm-swatch-violet); --ridm-accent-on: var(--ridm-swatch-violet-on); }
+:root[data-accent="Rose"] { --ridm-accent: var(--ridm-swatch-rose); --ridm-accent-on: var(--ridm-swatch-rose-on); }
+:root[data-accent="Amber"] { --ridm-accent: var(--ridm-swatch-amber); --ridm-accent-on: var(--ridm-swatch-amber-on); }
+:root[data-accent="Cyan"] { --ridm-accent: var(--ridm-swatch-cyan); --ridm-accent-on: var(--ridm-swatch-cyan-on); }
 :root:not(.dark)[data-accent="Violet"] { --ridm-accent-text: #7c3aed; }
 :root:not(.dark)[data-accent="Rose"] { --ridm-accent-text: #f43f5e; }
-/* Emerald/Amber/Cyan keep cobalt accent-text on light surfaces */
+/* Emerald/Amber/Cyan keep cobalt accent-text on light surfaces.
+   In dark, non-cobalt accents tint accent-text toward white for contrast. */
+:root.dark[data-accent="Emerald"], :root.dark[data-accent="Violet"],
+:root.dark[data-accent="Rose"], :root.dark[data-accent="Amber"],
+:root.dark[data-accent="Cyan"] {
+  --ridm-accent-text: color-mix(in srgb, var(--ridm-accent) 55%, white);
+}
 @theme inline {
   --color-ridm-ground: var(--ridm-ground);
   --color-ridm-surface: var(--ridm-surface);

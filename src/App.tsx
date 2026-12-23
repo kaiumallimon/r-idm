@@ -10,7 +10,7 @@ import { VerifyChecksumDialog } from "@/components/dialogs/verify-checksum-dialo
 import { DeleteDialog } from "@/components/dialogs/delete-dialog";
 import { DuplicateDialog } from "@/components/dialogs/duplicate-dialog";
 import { ClipboardPrompt } from "@/components/dialogs/clipboard-prompt";
-import { SettingsModal } from "@/components/settings-modal";
+import { SettingsView, type SettingsPage } from "@/components/settings/settings-view";
 import { AddDownloadModal } from "@/components/add-download-modal";
 import { CommandBar } from "@/components/main/command-bar";
 import { FilterPills } from "@/components/main/filter-pills";
@@ -53,7 +53,8 @@ export default function App() {
   const [topIds, setTopIds] = useState<string[]>([]);
   const commandRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState("All");
-  const [settingsPage, setSettingsPage] = useState("General");
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>("General");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<Download | null>(null);
   const [deleting, setDeleting] = useState<Download | null>(null);
   const [renaming, setRenaming] = useState<Download | null>(null);
@@ -88,7 +89,7 @@ export default function App() {
     autostart, setAutostart, clipDetect, setClipDetect, segments, setSegments,
     theme, setTheme, bridgeToken, setBridgeToken, tokenCopied, setTokenCopied,
     speedLimit, setSpeedLimit, maxConcurrent, setMaxConcurrent,
-    accents, accent, setAccent,
+    accent, setAccent,
   } = useSettings();
   const { pause, refreshLink, refreshRestartFromZero, verifyChecksum, remove, start } =
     useDownloadActions({
@@ -156,6 +157,21 @@ export default function App() {
 
   return (
     <div className="ridm-scroll h-screen overflow-y-auto bg-ridm-ground text-ridm-text select-none">
+      {settingsOpen ? (
+        <SettingsView
+          page={settingsPage} setPage={setSettingsPage} onDone={() => setSettingsOpen(false)}
+          segments={segments} setSegments={setSegments}
+          maxConcurrent={maxConcurrent} setMaxConcurrent={setMaxConcurrent}
+          speedLimit={speedLimit} setSpeedLimit={setSpeedLimit}
+          clipDetect={clipDetect} setClipDetect={setClipDetect}
+          autostart={autostart} setAutostart={setAutostart} showNotice={showNotice}
+          bridgeToken={bridgeToken} setBridgeToken={setBridgeToken}
+          tokenCopied={tokenCopied} setTokenCopied={setTokenCopied}
+          theme={theme} setTheme={setTheme}
+          accent={accent} setAccent={setAccent}
+          dir={dir} setDir={setDir}
+        />
+      ) : (
       <CommandBar
         value={query}
         onValue={setQuery}
@@ -167,22 +183,10 @@ export default function App() {
           setNewOpen(true);
         }}
         settingsTrigger={(
-          <SettingsModal
-            trigger={<Button variant="secondary-on-ground" leadingIcon={RiSettings3Line}>Settings</Button>}
-            settingsPage={settingsPage} setSettingsPage={setSettingsPage}
-            segments={segments} setSegments={setSegments}
-            maxConcurrent={maxConcurrent} setMaxConcurrent={setMaxConcurrent}
-            speedLimit={speedLimit} setSpeedLimit={setSpeedLimit}
-            clipDetect={clipDetect} setClipDetect={setClipDetect}
-            autostart={autostart} setAutostart={setAutostart} showNotice={showNotice}
-            bridgeToken={bridgeToken} setBridgeToken={setBridgeToken}
-            tokenCopied={tokenCopied} setTokenCopied={setTokenCopied}
-            theme={theme} setTheme={setTheme}
-            accents={accents} accent={accent} setAccent={setAccent}
-            dir={dir} setDir={setDir}
-          />
+          <Button variant="secondary-on-ground" leadingIcon={RiSettings3Line} onClick={() => setSettingsOpen(true)}>Settings</Button>
         )}
       />
+      )}
       <AddDownloadModal
         newOpen={newOpen} setNewOpen={setNewOpen}
         url={url} setUrl={setUrl}
@@ -195,6 +199,7 @@ export default function App() {
         scheduleWhen={scheduleWhen}
         addDownload={addDownload} addUrls={addUrls} showNotice={showNotice}
       />
+      {!settingsOpen && (
       <main className="flex flex-col gap-4 px-5 pb-5">
         {downloads.length === 0 ? (
           <EmptyState onAdd={() => setNewOpen(true)} />
@@ -227,6 +232,7 @@ export default function App() {
           </>
         )}
       </main>
+      )}
       {dragOver && <DropOverlay />}
       {menu && (
         <RowMenu

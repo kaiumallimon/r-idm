@@ -2,25 +2,25 @@ import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { RiFolderOpenLine } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
 import { categoryDir } from "./categories";
+import { applyStoredAppearance } from "@/lib/appearance";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/bricolage-grotesque";
 import "./index.css";
 
-const savedTheme = localStorage.getItem("ridm-theme") ?? "dark";
-if (savedTheme === "dark" || (savedTheme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
-  document.documentElement.classList.add("dark");
-}
-const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
-document.documentElement.style.setProperty("--ridm-accent", accents[localStorage.getItem("ridm-accent") ?? "Emerald"] ?? accents.Emerald);
+// Same stored theme + accent as the main window (data-accent, theme.css).
+applyStoredAppearance();
 
 function fmt(bytes: number | null): string {
-  if (bytes == null) return "unknown";
+  if (bytes == null) return "Unknown size";
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
-  return `${(bytes / 1073741824).toFixed(2)} GB`;
+  return `${(bytes / 1073741824).toFixed(2).replace(/\.?0+$/, "")} GB`;
 }
 
 function Capture() {
@@ -64,65 +64,90 @@ function Capture() {
       .catch(() => { const name = givenName || url.split("/").pop() || "download"; setInfo({ filename: name, size: null, supportsRange: false }); setFilename((cur) => cur || name); });
   }, []);
 
+  // design.md s7 Capture: 460x540, growing to 620 high while Later is open.
+  useEffect(() => {
+    getCurrentWindow().setSize(new LogicalSize(460, scheduleOn ? 620 : 540)).catch(() => {});
+  }, [scheduleOn]);
+
   const close = () => getCurrentWindow().close();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const scheduleInvalid = scheduleOn && scheduleWhen <= Date.now();
   const start = async () => {
-    if (!info) return;
+    if (!info || scheduleInvalid) return;
     const when = scheduleWhen;
     await emit("capture-confirmed", { url, filename: filename.trim() || info.filename, size: info.size, supportsRange: info.supportsRange, cookie, referer, userAgent, folder: finalDir, scheduledAt: when > Date.now() ? when : undefined });
     close();
   };
 
+  const host = (() => { try { return new URL(url).hostname; } catch { return ""; } })();
+  const meta = [host, info ? (info.supportsRange ? "resumable" : "not resumable") : "checking link…"]
+    .filter(Boolean).join(" · ");
+
   return (
-    <div className="h-full overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 select-none flex flex-col">
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
-        <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-10 rounded-xl dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-10 rounded-xl hidden dark:block" />
-        <div className="min-w-0">
-          <h1 className="text-base font-semibold leading-tight">Download with R-IDM</h1>
-          <p className="text-xs text-zinc-500 truncate">{(() => { try { return new URL(url).hostname; } catch { return info ? "Ready" : "Probing..."; } })()}</p>
-        </div>
+    <div className="flex h-full flex-col gap-4 overflow-hidden bg-ridm-ground p-5 text-ridm-text select-none">
+      <section className="rounded-[24px] bg-ridm-panel p-[22px] text-ridm-panel-text">
+        <div className="text-size-hero">{info ? fmt(info.size) : "Checking…"}</div>
+        <h1 className="mt-2 truncate text-ridm-title" title={info?.filename ?? givenName ?? undefined}>
+          {info?.filename ?? givenName ?? "Checking link…"}
+        </h1>
+        <p className="mt-0.5 truncate text-ridm-body text-ridm-panel-muted">{meta}</p>
+      </section>
+
+      <div className="flex flex-col gap-1">
+        <span className="text-ridm-body text-ridm-muted">File name</span>
+        <Input size="capture" aria-label="File name" value={filename} onChange={setFilename}
+          placeholder={info ? info.filename : "Checking link…"} spellCheck="false"
+          fieldClassName="bg-ridm-surface hover:bg-ridm-surface" />
       </div>
-      <div className="px-5 py-4 flex-1">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">File name</label>
-        <input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder={info ? info.filename : "Probing..."} aria-label="File name"
-          className="mt-1.5 mb-3 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
-            <p className="text-[11px] font-medium text-zinc-500">Size</p>
-            <p className="text-sm font-semibold mt-1">{info ? fmt(info.size) : "..."}</p>
-          </div>
-          <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3">
-            <p className="text-[11px] font-medium text-zinc-500">Resume support</p>
-            <p className="text-sm font-semibold mt-1">{info ? (info.supportsRange ? "Yes" : "No") : "..."}</p>
-          </div>
-        </div>
-        <div className="mt-3">
-          <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Save to</label>
-          <div className="mt-1.5 flex gap-2">
-            <input value={folder} onChange={(e) => setFolder(e.target.value)} aria-label="Save folder"
-              className="flex-1 min-w-0 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
-            <button onClick={async () => { const picked = await openDialog({ directory: true, defaultPath: folder }); if (typeof picked === "string") setFolder(picked); }}
-              className="shrink-0 px-3.5 py-2 rounded-xl text-sm font-medium bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700">Browse</button>
-          </div>
-          <p className="text-xs text-zinc-500 mt-1.5 break-all">{finalDir}</p>
-        </div>
-      </div>
-      <div className="px-5 pb-4">
-        <button onClick={() => setScheduleOn((v) => !v)} aria-pressed={scheduleOn} className="flex items-center gap-2.5 text-sm font-medium">
-          <span className={`relative w-9 h-5 rounded-full transition-colors ${scheduleOn ? "bg-[var(--ridm-accent)]" : "bg-zinc-300 dark:bg-zinc-700"}`}>
-            <span className={`absolute top-0.5 size-4 rounded-full bg-white transition-all ${scheduleOn ? "left-[18px]" : "left-0.5"}`} />
+
+      <div className="flex flex-col gap-1">
+        <button type="button" aria-label={`Save folder: ${folder || "Downloads"}. Change`}
+          onClick={async () => {
+            const picked = await openDialog({ directory: true, defaultPath: folder });
+            if (typeof picked === "string") setFolder(picked);
+          }}
+          className="flex h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] bg-ridm-surface px-4 text-left transition-colors duration-150 ease-out outline-none hover:bg-ridm-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text active:scale-[0.98]">
+          <span className="min-w-0 truncate text-ridm-body" title={folder}>{folder || "Downloads"}</span>
+          <span className="flex shrink-0 items-center gap-1.5 text-ridm-button text-ridm-accent-text">
+            <RiFolderOpenLine className="size-4" aria-hidden />Change
           </span>
-          Schedule for later
         </button>
-        {scheduleOn && (
-        <div className="mt-2 grid grid-cols-2 gap-3">
-                      <input type="date" aria-label="Schedule date" value={schedDate} onChange={(e) => setSchedDate(e.target.value)} className="mt-1.5 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
-                      <input type="time" aria-label="Schedule time" value={schedTime} onChange={(e) => setSchedTime(e.target.value)} className="mt-1.5 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-[var(--ridm-accent)] dark:[color-scheme:dark]" />
-                    </div>
-        )}
+        <p className="text-ridm-body break-all text-ridm-muted select-text">Saves to {finalDir}</p>
       </div>
-      <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40">
-        <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-        <button onClick={start} disabled={!info} className="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50">{scheduleWhen > Date.now() ? "Schedule download" : "Start download"}</button>
+
+      <div className="mt-auto flex flex-col gap-3">
+        {scheduleOn && (
+          <div className="flex flex-col gap-1">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Input type="date" aria-label="Schedule date" value={schedDate} onChange={setSchedDate}
+                fieldClassName="bg-ridm-surface hover:bg-ridm-surface" />
+              <Input type="time" aria-label="Schedule time" value={schedTime} onChange={setSchedTime}
+                fieldClassName="bg-ridm-surface hover:bg-ridm-surface" />
+            </div>
+            <p className="text-ridm-body text-ridm-muted" role={scheduleInvalid && schedTime ? "alert" : undefined}>
+              {!schedTime
+                ? "Pick a time to schedule this download."
+                : scheduleInvalid
+                  ? "That time has passed. Pick a future time."
+                  : `Starts ${new Date(scheduleWhen).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.`}
+            </p>
+          </div>
+        )}
+        <div className="flex gap-2">
+          <Button variant="secondary-on-ground" aria-pressed={scheduleOn}
+            onClick={() => setScheduleOn((v) => !v)}>
+            Later…
+          </Button>
+          <Button variant="ghost" onClick={close}>Cancel</Button>
+          <Button variant="primary" className="flex-1" disabled={!info || scheduleInvalid} onClick={start}>
+            {scheduleOn ? "Schedule download" : "Download now"}
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
+import { migrateAccent, type AccentName } from "@/lib/appearance";
 
 export function useSettings() {
   const [autostart, setAutostart] = useState<boolean | null>(null);
@@ -14,21 +15,28 @@ export function useSettings() {
   const [speedLimit, setSpeedLimit] = useState(() => Number(localStorage.getItem("ridm-speed-limit") ?? 0));
   useEffect(() => { invoke("set_speed_limit", { kbps: speedLimit }).catch(() => {}); }, [speedLimit]);
   const [maxConcurrent, setMaxConcurrent] = useState(() => Number(localStorage.getItem("ridm-max-concurrent")) || 3);
-  const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
-  const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
+  const [accent, setAccent] = useState<AccentName>(() => migrateAccent(localStorage.getItem("ridm-accent")));
   useEffect(() => {
-    document.documentElement.style.setProperty("--ridm-accent", accents[accent] ?? accents.Emerald);
+    document.documentElement.dataset.accent = accent;
+    document.documentElement.style.removeProperty("--ridm-accent");
     localStorage.setItem("ridm-accent", accent);
   }, [accent]);
   useEffect(() => {
-    const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    document.documentElement.classList.toggle("dark", dark);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = theme === "dark" || (theme === "system" && media.matches);
+      document.documentElement.classList.toggle("dark", dark);
+    };
+    apply();
     localStorage.setItem("ridm-theme", theme);
+    if (theme !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
   }, [theme]);
   return {
     autostart, setAutostart, clipDetect, setClipDetect, segments, setSegments,
     theme, setTheme, bridgeToken, setBridgeToken, tokenCopied, setTokenCopied,
     speedLimit, setSpeedLimit, maxConcurrent, setMaxConcurrent,
-    accents, accent, setAccent,
+    accent, setAccent,
   };
 }
