@@ -507,7 +507,7 @@ export default function App() {
                           <p className="text-sm font-medium">Extension pairing code</p>
                           <p className="text-xs text-zinc-500 mt-0.5">Paste this into the R-IDM Chrome extension popup so it can send downloads to the app. Regenerating disconnects paired extensions until they get the new code.</p>
                           <div className="flex items-center gap-2 mt-3">
-                            <input type="password" readOnly value={bridgeToken} autoComplete="off" spellCheck={false} aria-label="Extension pairing code" className="flex-1 min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none" />
+                            <input type="text" readOnly value={bridgeToken.length > 8 ? bridgeToken.slice(0, 4) + "••••••••" + bridgeToken.slice(-4) : bridgeToken ? "••••••••" : ""} autoComplete="off" spellCheck={false} aria-label="Extension pairing code" className="flex-1 min-w-0 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono outline-none" />
                             <Button variant="secondary" onClick={() => { navigator.clipboard.writeText(bridgeToken); setTokenCopied(true); setTimeout(() => setTokenCopied(false), 1500); }}>{tokenCopied ? "Copied" : "Copy"}</Button>
                             <Button variant="secondary" onClick={async () => setBridgeToken(await invoke<string>("regenerate_bridge_token"))}>Regenerate</Button>
                           </div>
