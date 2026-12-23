@@ -311,6 +311,14 @@ export default function App() {
   downloadsRef.current = downloads;
   const dirRef = useRef(dir);
   dirRef.current = dir;
+  // Synchronous start guard: ids between start() entry and the engine
+  // handoff. Status alone cannot cover this window (a queued item stays
+  // "queued" while check_file is awaited), so queue ticks, scheduler,
+  // capture auto-start, batch and double-clicks all check this set.
+  const startingRef = useRef<Set<string>>(new Set());
+  // Pause/delete pressed while an id is still starting: honoured before
+  // the engine is launched, or immediately after if it already was.
+  const pauseIntentRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const savedDir = localStorage.getItem("ridm-dir");
@@ -502,6 +510,13 @@ export default function App() {
   }, []);
 
   async function pause(d: Download) {
+    if (startingRef.current.has(d.id)) {
+      // Engine task does not exist yet; start() checks this intent
+      // before launching and aborts to paused instead.
+      pauseIntentRef.current.add(d.id);
+      setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "paused" as Status, speed: 0 } : x));
+      return;
+    }
     await invoke("pause_download", { id: d.id });
   }
 
@@ -580,6 +595,7 @@ export default function App() {
   }
 
   async function remove(d: Download, deleteFile: boolean) {
+    if (startingRef.current.has(d.id)) pauseIntentRef.current.add(d.id);
     if (d.status === "downloading") await invoke("pause_download", { id: d.id });
     if (deleteFile) {
       // Unfinished safe-overwrite: the partial lives in .ridm-part and the
@@ -594,34 +610,59 @@ export default function App() {
   const startRef = useRef(start);
   startRef.current = start;
   async function start(d: Download, force = false, tempOverwrite = false) {
-    if (!force) {
-      const clash = downloadsRef.current.find((x) => x.id !== d.id && x.filename === d.filename && (x.status === "downloading" || x.status === "queued" || x.status === "paused"));
-      if (clash) {
-        setDuplicate(d);
+    // Claim the id synchronously, before any await, so a second call
+    // (queue effect, scheduler tick, capture timer, double-click)
+    // can never launch a duplicate engine task for the same file.
+    if (startingRef.current.has(d.id)) return;
+    const current = downloadsRef.current.find((x) => x.id === d.id);
+    if (current?.status === "downloading") return;
+    startingRef.current.add(d.id);
+    pauseIntentRef.current.delete(d.id);
+    try {
+      if (!force) {
+        const clash = downloadsRef.current.find((x) => x.id !== d.id && x.filename === d.filename && (x.status === "downloading" || x.status === "queued" || x.status === "paused"));
+        if (clash) {
+          setDuplicate(d);
+          return;
+        }
+      }
+      if (!force && d.status !== "paused") {
+        const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${destDirOf(d, dir)}/${d.filename}` });
+        if (check.exists && !check.resumable) {
+          setDuplicate(d);
+          return;
+        }
+      }
+      // Paused or deleted while check_file was in flight: do not launch.
+      if (pauseIntentRef.current.has(d.id) || !downloadsRef.current.some((x) => x.id === d.id)) {
+        if (downloadsRef.current.some((x) => x.id === d.id)) {
+          setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "paused" as Status, speed: 0 } : x));
+        }
         return;
       }
-    }
-    if (!force && d.status !== "paused") {
-      const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${destDirOf(d, dir)}/${d.filename}` });
-      if (check.exists && !check.resumable) {
-        setDuplicate(d);
+      const active = downloadsRef.current.filter((x) => x.id !== d.id && (x.status === "downloading" || startingRef.current.has(x.id))).length;
+      if (active >= maxConcurrent) {
+        setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "queued" } : x));
         return;
       }
+      setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
+      const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
+      if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
+      await invoke("start_download", { id: d.id, url: d.url, dest: `${destDirOf(d, dir)}/${destName}`, segments, cookie: d.cookie, referer: d.referer, userAgent: d.userAgent });
+      // Pause pressed during the handoff, before the engine registered
+      // its control flag: apply it now that the task exists.
+      if (pauseIntentRef.current.has(d.id)) await invoke("pause_download", { id: d.id });
+    } catch (e) {
+      setDownloads((prev) => prev.map((x) => x.id === d.id && x.status === "downloading" ? { ...x, status: "failed" as Status, error: String(e), speed: 0 } : x));
+    } finally {
+      startingRef.current.delete(d.id);
+      pauseIntentRef.current.delete(d.id);
     }
-    const active = downloadsRef.current.filter((x) => x.status === "downloading").length;
-    if (active >= maxConcurrent) {
-      setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "queued" } : x));
-      return;
-    }
-    setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
-    const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
-    if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
-    await invoke("start_download", { id: d.id, url: d.url, dest: `${destDirOf(d, dir)}/${destName}`, segments, cookie: d.cookie, referer: d.referer, userAgent: d.userAgent });
   }
 
   useEffect(() => {
-    const active = downloads.filter((d) => d.status === "downloading").length;
-    const next = downloads.find((d) => d.status === "queued" && !downloads.some((x) => x.id !== d.id && x.filename === d.filename && (x.status === "paused" || x.status === "downloading")));
+    const active = downloads.filter((d) => d.status === "downloading" || startingRef.current.has(d.id)).length;
+    const next = downloads.find((d) => d.status === "queued" && !startingRef.current.has(d.id) && !downloads.some((x) => x.id !== d.id && x.filename === d.filename && (x.status === "paused" || x.status === "downloading")));
     if (next && active < maxConcurrent) start(next);
   }, [downloads, maxConcurrent]);
 
