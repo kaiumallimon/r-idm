@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RiArrowRightLine } from "@remixicon/react";
+import { RiArrowLeftLine, RiArrowRightLine } from "@remixicon/react";
 
 export const FILTERS = [
   "All", "Unfinished", "Completed", "Video", "Music", "Images",
@@ -20,11 +20,13 @@ const reducedMotion = () =>
 export function FilterPills({ category, allCount, onCategory }: FilterPillsProps) {
   const rowRef = useRef<HTMLElement>(null);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
 
   const updateArrow = useCallback(() => {
     const row = rowRef.current;
     if (!row) return;
     setCanScrollRight(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+    setCanScrollLeft(row.scrollLeft > 1);
   }, []);
 
   useEffect(() => {
@@ -50,15 +52,25 @@ export function FilterPills({ category, allCount, onCategory }: FilterPillsProps
     updateArrow();
   }, [category, updateArrow]);
 
-  const scrollRight = () => {
+  const scrollBy = (left: number) => {
     rowRef.current?.scrollBy({
-      left: 240,
+      left,
       behavior: reducedMotion() ? "auto" : "smooth",
     });
   };
 
   return (
     <div className="flex items-center gap-1.5 select-none">
+      {canScrollLeft && (
+        <button
+          type="button"
+          aria-label="Scroll filters left"
+          onClick={() => scrollBy(-240)}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ridm-surface text-ridm-muted outline-none transition-colors hover:text-ridm-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text"
+        >
+          <RiArrowLeftLine size={18} aria-hidden />
+        </button>
+      )}
       <nav
         ref={rowRef}
         aria-label="Download categories"
@@ -87,8 +99,8 @@ export function FilterPills({ category, allCount, onCategory }: FilterPillsProps
       {canScrollRight && (
         <button
           type="button"
-          aria-label="Scroll filters"
-          onClick={scrollRight}
+          aria-label="Scroll filters right"
+          onClick={() => scrollBy(240)}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ridm-surface text-ridm-muted outline-none transition-colors hover:text-ridm-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text"
         >
           <RiArrowRightLine size={18} aria-hidden />
