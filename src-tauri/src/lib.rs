@@ -340,6 +340,149 @@ fn rename_file(from: String, to: String) -> Result<(), String> {
 
 fn urlencoding(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 
+
+/// Bridge request limits. The extension payload is small (URL, filename,
+/// referer, user-agent and a cookie capped at 16 KiB when forwarded), but
+/// a long cookie can still push the JSON body well past one TCP read.
+/// 1 MiB total is generous headroom while bounding memory per connection.
+const BRIDGE_MAX_HEADER_BYTES: usize = 64 * 1024;
+const BRIDGE_MAX_REQUEST_BYTES: usize = 1024 * 1024;
+const BRIDGE_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[derive(Debug)]
+enum BridgeReadError {
+    BadRequest(Option<String>),
+    TooLarge(Option<String>),
+}
+
+impl BridgeReadError {
+    fn head(&self) -> Option<&str> {
+        match self {
+            Self::BadRequest(head) | Self::TooLarge(head) => head.as_deref(),
+        }
+    }
+
+    fn status(&self) -> &'static str {
+        match self {
+            Self::BadRequest(_) => "400 Bad Request",
+            Self::TooLarge(_) => "413 Payload Too Large",
+        }
+    }
+
+    fn body(&self) -> &'static str {
+        match self {
+            Self::BadRequest(_) => "{\"ok\":false,\"error\":\"bad request\"}",
+            Self::TooLarge(_) => "{\"ok\":false,\"error\":\"request too large\"}",
+        }
+    }
+}
+
+/// Locate the blank line ending the headers. Returns the header length
+/// (excluding the separator) and the separator length.
+fn bridge_header_end(buf: &[u8]) -> Option<(usize, usize)> {
+    let crlf = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|i| (i, 4));
+    let lf = buf.windows(2).position(|w| w == b"\n\n").map(|i| (i, 2));
+    match (crlf, lf) {
+        (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+fn parse_bridge_content_length(head: &str) -> Result<usize, BridgeReadError> {
+    let mut length: Option<usize> = None;
+    for line in head.lines().skip(1) {
+        let Some((name, value)) = line.split_once(':') else { continue };
+        if name.trim().eq_ignore_ascii_case("transfer-encoding") {
+            // The extension always sends Content-Length; chunked bodies
+            // are not supported and must not be silently truncated.
+            return Err(BridgeReadError::BadRequest(Some(head.to_string())));
+        }
+        if name.trim().eq_ignore_ascii_case("content-length") {
+            let parsed: usize = value
+                .trim()
+                .parse()
+                .map_err(|_| BridgeReadError::BadRequest(Some(head.to_string())))?;
+            if length.is_some_and(|existing| existing != parsed) {
+                return Err(BridgeReadError::BadRequest(Some(head.to_string())));
+            }
+            length = Some(parsed);
+        }
+    }
+    Ok(length.unwrap_or(0))
+}
+
+/// Read one complete bridge request: headers up to the blank line, then
+/// exactly Content-Length body bytes, however the bytes arrive split
+/// across TCP reads. Requests with no Content-Length (GET /ping,
+/// OPTIONS preflight) finish at the header terminator.
+fn read_bridge_request<R: std::io::Read>(reader: &mut R) -> Result<String, BridgeReadError> {
+    let mut buf: Vec<u8> = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let mut needed: Option<usize> = None;
+
+    loop {
+        if let Some(total) = needed {
+            if buf.len() >= total {
+                buf.truncate(total);
+                return Ok(String::from_utf8_lossy(&buf).to_string());
+            }
+        }
+        let n = match reader.read(&mut chunk) {
+            Ok(0) => {
+                // Peer closed before the request was complete.
+                let head = if buf.is_empty() {
+                    None
+                } else {
+                    Some(String::from_utf8_lossy(&buf).to_string())
+                };
+                return Err(BridgeReadError::BadRequest(head));
+            }
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                let head = if buf.is_empty() {
+                    None
+                } else {
+                    Some(String::from_utf8_lossy(&buf).to_string())
+                };
+                return Err(BridgeReadError::BadRequest(head));
+            }
+        };
+        buf.extend_from_slice(&chunk[..n]);
+
+        if needed.is_none() {
+            match bridge_header_end(&buf) {
+                Some((header_len, separator_len)) => {
+                    if header_len > BRIDGE_MAX_HEADER_BYTES {
+                        let head = String::from_utf8_lossy(&buf[..header_len]).to_string();
+                        return Err(BridgeReadError::TooLarge(Some(head)));
+                    }
+                    let head = String::from_utf8_lossy(&buf[..header_len]).to_string();
+                    let body_len = parse_bridge_content_length(&head)?;
+                    let total = header_len + separator_len + body_len;
+                    if total > BRIDGE_MAX_REQUEST_BYTES {
+                        return Err(BridgeReadError::TooLarge(Some(head)));
+                    }
+                    needed = Some(total);
+                }
+                None => {
+                    if buf.len() > BRIDGE_MAX_HEADER_BYTES {
+                        let head = String::from_utf8_lossy(&buf).to_string();
+                        return Err(BridgeReadError::TooLarge(Some(head)));
+                    }
+                }
+            }
+        }
+        if buf.len() > BRIDGE_MAX_REQUEST_BYTES {
+            let head = bridge_header_end(&buf)
+                .map(|(header_len, _)| String::from_utf8_lossy(&buf[..header_len]).to_string());
+            return Err(BridgeReadError::TooLarge(head));
+        }
+    }
+}
+
 fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
     std::thread::spawn(move || {
         let listener = match std::net::TcpListener::bind("127.0.0.1:17322") {
@@ -351,12 +494,16 @@ fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
             let app = app.clone();
             let bridge = bridge.clone();
             std::thread::spawn(move || {
-                use std::io::{Read, Write};
-                let mut buf = vec![0u8; 65536];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                use std::io::Write;
+                let _ = stream.set_read_timeout(Some(BRIDGE_READ_TIMEOUT));
+                let _ = stream.set_write_timeout(Some(BRIDGE_READ_TIMEOUT));
+                let read_result = read_bridge_request(&mut stream);
+                let req_head = match &read_result {
+                    Ok(req) => req.clone(),
+                    Err(e) => e.head().unwrap_or("").to_string(),
+                };
                 let header = |name: &str| -> Option<String> {
-                    req.lines().skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
+                    req_head.lines().skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
                         let (k, v) = l.split_once(':')?;
                         if k.trim().eq_ignore_ascii_case(name) {
                             Some(v.trim().to_string())
@@ -379,6 +526,13 @@ fn start_bridge(app: tauri::AppHandle, bridge: Arc<BridgeToken>) {
                     respond("403 Forbidden", "{\"ok\":false,\"error\":\"origin not allowed\"}");
                     return;
                 }
+                let req = match read_result {
+                    Ok(req) => req,
+                    Err(e) => {
+                        respond(e.status(), e.body());
+                        return;
+                    }
+                };
                 if req.starts_with("OPTIONS") { respond("204 No Content", ""); return; }
                 if req.starts_with("GET /ping") { respond("200 OK", "{\"app\":\"r-idm\"}"); return; }
                 if req.starts_with("POST /download") {
@@ -543,7 +697,10 @@ pub fn run() {
 
 #[cfg(test)]
 mod bridge_tests {
-    use super::{build_headers, clean_referer, hash_file, origin_allowed, rename_no_overwrite, token_matches};
+    use super::{
+        build_headers, clean_referer, hash_file, origin_allowed, read_bridge_request,
+        rename_no_overwrite, token_matches, BridgeReadError,
+    };
 
     #[test]
     fn rename_never_overwrites() {
@@ -616,5 +773,90 @@ mod bridge_tests {
         assert!(!token_matches(Some("abc12"), "abc123"));
         assert!(!token_matches(None, "abc123"));
         assert!(!token_matches(Some(""), "abc123"));
+    }
+
+    #[test]
+    fn bridge_reads_split_and_large_requests() {
+        use std::io::Read;
+
+        // Reader that hands back at most `max` bytes per call, simulating
+        // a request split across many TCP segments.
+        struct ChunkReader<'a> {
+            data: &'a [u8],
+            pos: usize,
+            max: usize,
+        }
+        impl Read for ChunkReader<'_> {
+            fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+                let remaining = &self.data[self.pos..];
+                let n = remaining.len().min(out.len()).min(self.max);
+                out[..n].copy_from_slice(&remaining[..n]);
+                self.pos += n;
+                Ok(n)
+            }
+        }
+
+        // Split headers and body, 3 bytes at a time.
+        let body = "{\"url\":\"https://example.com/file.zip\"}";
+        let raw = format!(
+            "POST /download HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut reader = ChunkReader { data: raw.as_bytes(), pos: 0, max: 3 };
+        let req = read_bridge_request(&mut reader).unwrap();
+        assert!(req.ends_with(body), "{req}");
+
+        // Long cookie: total request well past the old single 64 KiB read.
+        let cookie = "x".repeat(100 * 1024);
+        let body = format!("{{\"url\":\"https://example.com/f.zip\",\"cookie\":\"{cookie}\"}}");
+        let raw = format!(
+            "POST /download HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        assert!(raw.len() > 65536);
+        let mut reader = ChunkReader { data: raw.as_bytes(), pos: 0, max: 8192 };
+        let req = read_bridge_request(&mut reader).unwrap();
+        assert_eq!(req.len(), raw.len());
+        assert!(req.ends_with(&cookie) || req.contains(&cookie));
+
+        // Content-Length is exact: trailing bytes are not part of the body.
+        let raw = "POST /download HTTP/1.1\r\nContent-Length: 3\r\n\r\nabcXYZ";
+        let mut reader = ChunkReader { data: raw.as_bytes(), pos: 0, max: 8192 };
+        let req = read_bridge_request(&mut reader).unwrap();
+        assert!(req.ends_with("abc"), "{req}");
+        assert!(!req.contains("XYZ"));
+
+        // No body: GET /ping and OPTIONS finish at the header terminator.
+        let raw = "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+        let mut reader = ChunkReader { data: raw.as_bytes(), pos: 0, max: 5 };
+        assert_eq!(read_bridge_request(&mut reader).unwrap(), raw);
+    }
+
+    #[test]
+    fn bridge_rejects_bad_and_oversize_requests() {
+        use std::io::Cursor;
+
+        // Malformed Content-Length.
+        let raw = "POST /download HTTP/1.1\r\nContent-Length: abc\r\n\r\n{}";
+        let err = read_bridge_request(&mut Cursor::new(raw.as_bytes())).unwrap_err();
+        assert!(matches!(err, BridgeReadError::BadRequest(_)), "{err:?}");
+        assert_eq!(err.status(), "400 Bad Request");
+
+        // Body shorter than Content-Length, then EOF.
+        let raw = "POST /download HTTP/1.1\r\nContent-Length: 100\r\n\r\n{}";
+        let err = read_bridge_request(&mut Cursor::new(raw.as_bytes())).unwrap_err();
+        assert!(matches!(err, BridgeReadError::BadRequest(_)), "{err:?}");
+
+        // Declared body over the 1 MiB cap: rejected from the headers
+        // alone, without waiting for the body to arrive.
+        let raw = "POST /download HTTP/1.1\r\nContent-Length: 2000000\r\n\r\n";
+        let err = read_bridge_request(&mut Cursor::new(raw.as_bytes())).unwrap_err();
+        assert!(matches!(err, BridgeReadError::TooLarge(_)), "{err:?}");
+        assert_eq!(err.status(), "413 Payload Too Large");
+
+        // Headers over the 64 KiB cap with no terminator.
+        let raw = format!("POST /download HTTP/1.1\r\nX-Pad: {}\r\n", "y".repeat(70 * 1024));
+        let err = read_bridge_request(&mut Cursor::new(raw.as_bytes())).unwrap_err();
+        assert!(matches!(err, BridgeReadError::TooLarge(_)), "{err:?}");
     }
 }
