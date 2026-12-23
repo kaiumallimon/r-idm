@@ -192,6 +192,19 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
   );
 }
 
+// Mirror engine validators_match: ETag preferred (weak prefix ignored),
+// Last-Modified fallback, stored-but-now-missing is a mismatch. No stored
+// validators is legacy accept: refresh_resume_url records the new ones
+// into the resume state, so the engine then compares equal.
+function validatorsMatch(se?: string, sm?: string, ce?: string | null, cm?: string | null): boolean {
+  const norm = (v?: string | null) => { const t = v?.trim(); return t ? t : undefined; };
+  const [a, b, c, d] = [norm(se), norm(sm), norm(ce), norm(cm)];
+  if (!a && !b) return true;
+  if (a && c) return a.replace(/^W\//, "").trim() === c.replace(/^W\//, "").trim();
+  if (b && d) return b === d;
+  return false;
+}
+
 function destDirOf(d: Download, base: string): string {
   return d.saveDir ?? categoryDir(base, d.filename);
 }
@@ -315,6 +328,7 @@ export default function App() {
   const [refreshUrl, setRefreshUrl] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const [refreshBusy, setRefreshBusy] = useState(false);
+  const [refreshRestart, setRefreshRestart] = useState<{ url: string; size: number | null; supportsRange: boolean; etag: string | null; lastModified: string | null } | null>(null);
   const [deleteSource, setDeleteSource] = useState(false);
   const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
   const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
@@ -610,9 +624,9 @@ export default function App() {
         setRefreshError(`That link is a different file: ${fmt(probe.size)} instead of ${fmt(d.size)}. Nothing was changed.`);
         return;
       }
-      const normEtag = (e?: string | null) => e?.trim().replace(/^W\//, "");
-      if (d.etag && probe.etag && normEtag(d.etag) !== normEtag(probe.etag)) {
-        setRefreshError("That link points to a different version of the file (ETag mismatch). Nothing was changed.");
+      if (d.downloaded > 0 && !validatorsMatch(d.etag, d.lastModified, probe.etag, probe.last_modified)) {
+        setRefreshRestart({ url: newUrl, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag, lastModified: probe.last_modified });
+        setRefreshError("That link cannot be verified as the same version (validator mismatch), so resuming would silently restart from zero and lose " + fmt(d.downloaded) + " of progress. Nothing was changed yet.");
         return;
       }
       if (d.downloaded > 0 && probe.size == null) {
@@ -645,6 +659,39 @@ export default function App() {
       setRefreshUrl("");
     } catch (e) {
       setRefreshError(`Could not check that link. ${String(e)}`);
+    } finally {
+      setRefreshBusy(false);
+    }
+  }
+
+  async function refreshRestartFromZero() {
+    if (!refreshing || !refreshRestart) return;
+    const d = refreshing;
+    setRefreshBusy(true);
+    try {
+      const destName = d.tempOverwrite && d.status !== "completed" ? d.filename + ".ridm-part" : d.filename;
+      // Removes the partial file and its .ridm resume state; a
+      // tempOverwrite original is never touched.
+      await invoke("delete_download", { dest: destDirOf(d, dir) + "/" + destName });
+      setDownloads((prev) => prev.map((x) => x.id === d.id ? {
+        ...x,
+        url: refreshRestart.url,
+        size: refreshRestart.size ?? x.size,
+        supportsRange: refreshRestart.supportsRange,
+        etag: refreshRestart.etag ?? undefined,
+        lastModified: refreshRestart.lastModified ?? undefined,
+        downloaded: 0,
+        segments: [],
+        speed: 0,
+        status: "queued" as Status,
+        error: undefined,
+        scheduledAt: undefined,
+      } : x));
+      setRefreshing(null);
+      setRefreshUrl("");
+      setRefreshRestart(null);
+    } catch (e) {
+      setRefreshError("Could not restart that download. " + String(e));
     } finally {
       setRefreshBusy(false);
     }
@@ -1099,7 +1146,7 @@ export default function App() {
                   </div>
                   {d.status !== "paused" && <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>}
                   <RowMenu showFolder={false}
-                    onRefreshLink={["paused", "failed", "ready", "scheduled"].includes(d.status) ? () => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); } : undefined}
+                    onRefreshLink={["paused", "failed", "ready", "scheduled"].includes(d.status) ? () => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); setRefreshRestart(null); } : undefined}
                     onOpenFolder={() => revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
@@ -1136,7 +1183,7 @@ export default function App() {
                   </button>
                 )}
                 {(d.status === "paused" || d.status === "failed") && (
-                  <button onClick={() => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); }} title="Paste a fresh link for the same file and resume"
+                  <button onClick={() => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); setRefreshRestart(null); }} title="Paste a fresh link for the same file and resume"
                     className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5">
                     <RiLinksLine className="size-4" />Refresh link
                   </button>
@@ -1200,7 +1247,7 @@ export default function App() {
               Paste a fresh link for <span className="font-medium text-zinc-700 dark:text-zinc-300">{refreshing.filename}</span>
               {refreshing.size != null ? ` (${fmt(refreshing.size)})` : ""}. Download resumes from {fmt(refreshing.downloaded)} already downloaded.
             </p>
-            <input value={refreshUrl} onChange={(e) => setRefreshUrl(e.target.value)} autoFocus
+            <input value={refreshUrl} onChange={(e) => { setRefreshUrl(e.target.value); setRefreshRestart(null); }} autoFocus
               placeholder="https://..." spellCheck={false}
               onKeyDown={(e) => { if (e.key === "Enter" && refreshUrl.trim() && !refreshBusy) refreshLink(); }}
               className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
@@ -1212,7 +1259,9 @@ export default function App() {
             )}
             <div className="flex justify-end gap-2 mt-4">
               <Button variant="secondary" onClick={() => setRefreshing(null)}>Cancel</Button>
-              <Button onClick={refreshLink} disabled={!refreshUrl.trim() || refreshBusy}>{refreshBusy ? "Checking..." : "Refresh and resume"}</Button>
+              {refreshRestart
+                ? <Button onClick={refreshRestartFromZero} disabled={refreshBusy}>{refreshBusy ? "Restarting..." : "Restart from zero with new link"}</Button>
+                : <Button onClick={refreshLink} disabled={!refreshUrl.trim() || refreshBusy}>{refreshBusy ? "Checking..." : "Refresh and resume"}</Button>}
             </div>
           </div>
         </div>
