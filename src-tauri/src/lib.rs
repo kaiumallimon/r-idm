@@ -118,18 +118,33 @@ struct ProgressEvent {
 /// component (path traversal out of the chosen download directory) and
 /// basename-sanitize the final component. The parent directory itself is
 /// the user's chosen download folder plus category, so it is kept as-is.
-fn safe_dest(dest: &str) -> Option<PathBuf> {
-    use std::path::Component;
-    // Expand a leading "~" so a literal tilde folder is never created
-    // relative to the app working directory.
-    let expanded;
-    let dest = if dest == "~" || dest.starts_with("~/") || dest.starts_with("~\\") {
+/// Expand a leading "~" so a literal tilde folder is never created
+/// relative to the app working directory.
+fn expand_tilde(dest: &str) -> Option<String> {
+    if dest == "~" || dest.starts_with("~/") || dest.starts_with("~\\") {
         let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
         if home.is_empty() { return None; }
-        expanded = format!("{}{}", home, dest[1..].replace('\\', "/"));
-        &expanded
-    } else { dest };
-    let path = PathBuf::from(dest);
+        Some(format!("{}{}", home, dest[1..].replace('\\', "/")))
+    } else {
+        Some(dest.to_string())
+    }
+}
+
+/// Directory form of safe_dest: tilde-expanded, ".." rejected, no
+/// filename sanitizing (the path itself is the directory).
+fn safe_dir(dir: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let path = PathBuf::from(expand_tilde(dir)?);
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    Some(path)
+}
+
+fn safe_dest(dest: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let expanded = expand_tilde(dest)?;
+    let path = PathBuf::from(&expanded);
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return None;
     }
@@ -286,6 +301,103 @@ fn check_file(dest: String) -> FileCheck {
         resumable: state.exists(),
         size: meta.map(|m| m.len()).unwrap_or(0),
     }
+}
+
+
+#[derive(Serialize)]
+struct DiskSpace {
+    free_bytes: u64,
+    total_bytes: u64,
+}
+
+/// Free/total bytes of the filesystem holding `dir`. Walks up to the
+/// nearest existing ancestor so a not-yet-created download folder works.
+#[tauri::command]
+fn disk_space(dir: String) -> Result<DiskSpace, String> {
+    let mut path = safe_dir(&dir).ok_or("Invalid download folder")?;
+    while !path.exists() {
+        if !path.pop() {
+            return Err("Download folder not found".into());
+        }
+    }
+    disk_space_at(&path)
+}
+
+#[cfg(unix)]
+fn disk_space_at(path: &std::path::Path) -> Result<DiskSpace, String> {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| "Invalid download folder")?;
+    // SAFETY: statvfs writes into the zeroed struct; c_path is a valid
+    // NUL-terminated string for the duration of the call.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) };
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    let block = stat.f_frsize as u64;
+    Ok(DiskSpace {
+        free_bytes: stat.f_bavail as u64 * block,
+        total_bytes: stat.f_blocks as u64 * block,
+    })
+}
+
+#[cfg(windows)]
+fn disk_space_at(path: &std::path::Path) -> Result<DiskSpace, String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut free_to_caller: u64 = 0;
+    let mut total: u64 = 0;
+    let mut free: u64 = 0;
+    // SAFETY: wide is NUL-terminated; out-pointers are valid locals.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut free_to_caller,
+            &mut total,
+            &mut free,
+        )
+    };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(DiskSpace { free_bytes: free_to_caller, total_bytes: total })
+}
+
+#[cfg(not(any(unix, windows)))]
+fn disk_space_at(_path: &std::path::Path) -> Result<DiskSpace, String> {
+    Err("Disk space is not supported on this platform".into())
+}
+
+#[derive(Serialize)]
+struct FileState {
+    exists: bool,
+    size: u64,
+}
+
+/// Batch existence/size check for the storage scan. Paths go through
+/// safe_dest (tilde expansion, ".." rejected, filename sanitized) and
+/// symlink_metadata, so a symlink is reported as itself, never followed.
+/// At most 500 paths per call; extras are ignored.
+#[tauri::command]
+fn file_states(paths: Vec<String>) -> Vec<FileState> {
+    paths
+        .into_iter()
+        .take(500)
+        .map(|dest| {
+            let Some(path) = safe_dest(&dest) else {
+                return FileState { exists: false, size: 0 };
+            };
+            match std::fs::symlink_metadata(&path) {
+                Ok(meta) => FileState {
+                    exists: true,
+                    size: if meta.is_file() { meta.len() } else { 0 },
+                },
+                Err(_) => FileState { exists: false, size: 0 },
+            }
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -689,7 +801,9 @@ pub fn run() {
             get_bridge_token,
             regenerate_bridge_token,
             refresh_resume_url,
-            checksum_file
+            checksum_file,
+            disk_space,
+            file_states
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -698,9 +812,32 @@ pub fn run() {
 #[cfg(test)]
 mod bridge_tests {
     use super::{
-        build_headers, clean_referer, hash_file, origin_allowed, read_bridge_request,
-        rename_no_overwrite, token_matches, BridgeReadError,
+        build_headers, clean_referer, disk_space, file_states, hash_file, origin_allowed,
+        read_bridge_request, rename_no_overwrite, token_matches, BridgeReadError,
     };
+
+    #[test]
+    fn disk_and_file_states() {
+        let dir = std::env::temp_dir().join(format!("ridm-disk-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.bin");
+        std::fs::write(&file, [0u8; 1234]).unwrap();
+
+        let space = disk_space(dir.to_string_lossy().into_owned()).unwrap();
+        assert!(space.total_bytes > 0);
+        assert!(space.free_bytes <= space.total_bytes);
+
+        let states = file_states(vec![
+            file.to_string_lossy().into_owned(),
+            dir.join("gone.bin").to_string_lossy().into_owned(),
+            "../escape.bin".into(),
+        ]);
+        assert!(states[0].exists && states[0].size == 1234);
+        assert!(!states[1].exists && states[1].size == 0);
+        assert!(!states[2].exists);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn rename_never_overwrites() {

@@ -261,6 +261,18 @@ export default function App() {
             if (removed) showNotice(`Removed ${removed} unfinished download${removed === 1 ? "" : "s"}.`);
             if (failed) showError(`Could not delete ${failed} unfinished download${failed === 1 ? "" : "s"}. The partial files may be in use.`);
           }}
+          onCleanMissing={async (missing) => {
+            let removed = 0;
+            for (const d of missing) {
+              // List entries only, never files. Re-check live state so a
+              // download that changed since the scan is left alone.
+              const current = downloadsRef.current.find((x) => x.id === d.id);
+              if (!current || current.status !== "completed") continue;
+              await remove(current, false);
+              removed += 1;
+            }
+            if (removed) showNotice(`Removed ${removed} missing ${removed === 1 ? "entry" : "entries"} from the list.`);
+          }}
         />
       ) : (
       <CommandBar

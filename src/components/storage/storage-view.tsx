@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/base/buttons/button";
 import type { Download } from "@/lib/download";
 import {
@@ -6,6 +6,7 @@ import {
   type StorageCategory,
 } from "@/lib/storage-stats";
 import { CategoryBars } from "./category-bars";
+import { DiskScan, type DiskSpace } from "./disk-scan";
 import { FolderBreakdown } from "./folders";
 import { GrowthChart } from "./growth-chart";
 import { LargestFiles } from "./largest-files";
@@ -20,6 +21,7 @@ export interface StorageViewProps {
   onOpenFile: (download: Download) => void;
   onDelete: (download: Download) => void;
   onDeleteUnfinished: (candidates: Download[]) => Promise<void>;
+  onCleanMissing: (missing: Download[]) => Promise<void>;
 }
 
 /** Full-window storage analysis, like Settings: Done or Escape returns. */
@@ -31,7 +33,10 @@ export function StorageView({
   onOpenFile,
   onDelete,
   onDeleteUnfinished,
+  onCleanMissing,
 }: StorageViewProps) {
+  const [disk, setDisk] = useState<DiskSpace | null>(null);
+  const onDisk = useCallback((d: DiskSpace | null) => setDisk(d), []);
   const stats = useMemo(
     () => computeStorageStats(downloads, baseDir),
     [downloads, baseDir],
@@ -73,7 +78,8 @@ export function StorageView({
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          <StorageHero stats={stats} />
+          <StorageHero stats={stats} disk={disk} />
+          <DiskScan downloads={downloads} baseDir={baseDir} onDisk={onDisk} onCleanMissing={onCleanMissing} />
           <CategoryBars categories={stats.categories} onCategory={onCategory} />
           <GrowthChart growth={stats.growth} />
           <LargestFiles entries={stats.largest} onOpenFile={onOpenFile} onDelete={onDelete} />

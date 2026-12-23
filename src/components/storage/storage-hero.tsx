@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { fmt } from "@/lib/download";
 import type { StorageStats } from "@/lib/storage-stats";
 import { CATEGORY_COLORS, percentLabel } from "./category-colors";
+import type { DiskSpace } from "./disk-scan";
 
 const RADIUS = 70;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /** Dark hero panel: total downloaded, completed/partial/file stats, and a
  *  category-share donut with legend. Segments animate on mount. */
-export function StorageHero({ stats }: { stats: StorageStats }) {
+export function StorageHero({ stats, disk }: { stats: StorageStats; disk: DiskSpace | null }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setMounted(true));
@@ -140,6 +141,28 @@ export function StorageHero({ stats }: { stats: StorageStats }) {
           </ul>
         </div>
       </div>
+      {disk && disk.total_bytes > 0 && (
+        <div className="mt-8">
+          <div
+            role="img"
+            aria-label={`Disk ${fmt(disk.total_bytes - disk.free_bytes)} used of ${fmt(disk.total_bytes)}, ${fmt(disk.free_bytes)} free. R-IDM downloads ${fmt(stats.totalBytes)}.`}
+            className="flex h-3 overflow-hidden rounded-full bg-ridm-panel-control"
+          >
+            <div
+              className="h-full bg-ridm-live [transition:width_700ms_ease-out] motion-reduce:transition-none"
+              style={{ width: `${Math.min(100, (stats.totalBytes / disk.total_bytes) * 100)}%` }}
+            />
+            <div
+              className="h-full bg-ridm-panel-muted [transition:width_700ms_ease-out] motion-reduce:transition-none"
+              style={{ width: `${Math.max(0, Math.min(100, ((disk.total_bytes - disk.free_bytes - stats.totalBytes) / disk.total_bytes) * 100))}%` }}
+            />
+          </div>
+          <p className="ridm-tabular mt-2.5 text-ridm-body text-ridm-panel-muted">
+            <span className="font-semibold text-ridm-live">R-IDM {fmt(stats.totalBytes)}</span>
+            {" · "}{fmt(disk.free_bytes)} free of {fmt(disk.total_bytes)} on download disk
+          </p>
+        </div>
+      )}
     </section>
   );
 }

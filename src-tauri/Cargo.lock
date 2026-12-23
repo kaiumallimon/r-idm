@@ -2942,6 +2942,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 name = "r-idm"
 version = "0.3.0"
 dependencies = [
+ "libc",
  "md-5",
  "rand 0.9.5",
  "ridm-engine",
@@ -2957,6 +2958,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
