@@ -3,6 +3,61 @@
 All notable changes to R-IDM are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [Semantic Versioning](https://semver.org).
 
+## [0.4.0] - 2026-12-23
+
+Complete interface redesign, storage analysis, and reliability fixes since
+0.3.0.
+
+### Added
+- Complete UI redesign: one command bar (paste a link or type to search),
+  live download hero with huge speed readout and piece map, parallel
+  download lanes, progress rows for many downloads, and download tiles
+- Pause all, finished downloads hold their slot briefly with an Open action,
+  filter pills with scroll arrows, and full keyboard support (arrows, Enter,
+  Space pause/resume, Delete, context menu key) with right-click menus on
+  every download surface
+- Settings as a full-window view with General, Appearance and Browser tabs:
+  steppers for connections and concurrency, speed limit, theme and accent
+  colors (Cobalt default, Emerald, Violet, Rose, Amber, Cyan)
+- Redesigned capture window: dark header with file size, editable filename
+  and folder, and a Later option that reveals scheduling
+- Storage analysis: category donut and bars, download growth chart
+  (7 days, 30 days, all time), largest files, folder breakdown, status
+  split, disk free-space bar, missing-file scan with clean-up, and
+  reclaimable partial-download cleanup
+- New R-IDM logo and icons across the app, extension, favicon and README
+- Extension popup redesign with bundled fonts and connected, pairing and
+  app-not-running states; capture now covers any http/https file type,
+  extension, MIME type or size, including unknown and missing extensions
+- Scroll-linked gradual fade under the header, pointer cursor on clickables
+
+### Changed
+- Sidebar removed; categories and status are filter pills under the
+  activity area, Settings and Storage open from the command bar
+- Dialogs and toasts redesigned; failure messages are humanized (for
+  example a 404 reads as link not found) and no longer show raw signed
+  URLs or overflow the window
+- Parallel download lanes are consistent in size, piece map and metadata
+- Batch downloads with the same filename auto-number instead of stalling,
+  and a download can no longer be started twice
+- Refresh-link validation: if a fresh link does not match the stored
+  validators, restarting from zero is an explicit choice instead of a
+  silent restart
+
+### Removed
+- Old logo, sidebar navigation, and browser-style alert dialogs
+
+### Fixed
+- Blank screen when the first download started (hooks order in the
+  activity layout)
+- Negative speed shown briefly when a download started or resumed
+- Extension bridge now reads requests until Content-Length, so large or
+  split requests with long cookies are no longer cut off
+- Typed filenames are sanitized the same way as the file on disk, so the
+  list name always matches and Open file works
+- Pair button text invisible on the lime button in the extension popup
+- Header fade tail no longer blocks clicks on the filter row
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

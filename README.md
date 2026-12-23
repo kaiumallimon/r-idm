@@ -27,7 +27,7 @@ later, capped with a strict speed limiter, and sorted automatically into
 category folders. A companion Chrome extension can capture browser downloads
 and hand them to R-IDM, including downloads that need you to be logged in.
 
-> **Project status:** R-IDM is young (current release: 0.3.0) and under active
+> **Project status:** R-IDM is young (current release: 0.4.0) and under active
 > development. It is usable for everyday HTTP/HTTPS downloads, but expect
 > rough edges, and please report the ones you find.
 
@@ -87,8 +87,9 @@ and hand them to R-IDM, including downloads that need you to be logged in.
   was closed, the download starts on next launch.
 - **Categories** - Video, Music, Images, Documents, Programs and Compressed
   downloads are sorted into matching subfolders inside your download folder,
-  IDM-style. The sidebar filters by category and status (Unfinished,
-  Completed), with counts. Extension matching is case-insensitive.
+  IDM-style. Filter pills under the activity area filter by category and
+  status (Unfinished, Completed), with counts. Extension matching is
+  case-insensitive.
 - **Refresh expired links** - signed URLs expire; paste a fresh link for a
   paused or failed download and it resumes the same file from existing
   pieces. Size and ETag are checked so a different file cannot sneak in.
@@ -100,13 +101,19 @@ and hand them to R-IDM, including downloads that need you to be logged in.
   completed file from its menu.
 - **Start on boot** - optional Settings toggle to launch R-IDM with the
   system, so scheduled downloads and capture are always ready.
-- **Live speed graph** - each active download shows a smooth speed curve with
-  a per-segment strip underneath, so you can see every worker filling in.
+- **Live activity view** - one download gets a hero panel with a huge speed
+  readout and piece map, two or three get parallel lanes, and many get
+  compact progress rows. Pause all stops everything at once.
+- **Storage analysis** - category donut and bars, download growth chart,
+  largest files, folder breakdown, disk free-space bar, missing-file scan
+  and reclaimable partial-download cleanup.
 - **Active-first sorting** - downloading, queued, scheduled and paused
   downloads stay at the top of the list; completed downloads settle below
   them, newest first.
-- **Search** - filter the list by filename or URL (`Ctrl+F`).
-- **Keyboard shortcuts** - `Ctrl+N` for a new download, `Ctrl+F` to search.
+- **Command bar** - paste a link to add it, or type to search by filename
+  or URL (`Ctrl+F` focuses it).
+- **Keyboard shortcuts** - `Ctrl+N` new download, `Ctrl+F` search, arrows to
+  select, Enter open, Space pause/resume, Delete, right-click menus.
 - **Themes** - light, dark or system theme, with a choice of accent colors.
 - **System tray** - closing the window keeps downloads running in the tray.
   Quit from the tray menu when you really want to exit.
@@ -120,7 +127,8 @@ and hand them to R-IDM, including downloads that need you to be logged in.
 
 ### Browser capture
 
-- **Chrome extension** (Manifest V3) that intercepts browser downloads and
+- **Chrome extension** (Manifest V3) that captures any http/https browser
+  download, whatever the file type, extension, MIME type or size, and
   shows an always-on-top R-IDM dialog with editable filename and folder,
   size, live category path and an optional schedule, before anything starts.
   It forwards cookies, Referer and User-Agent for hosts that require them,
@@ -290,8 +298,8 @@ The extension asks for these permissions, and here is exactly why:
 
 ## Settings
 
-Settings live behind the gear icon in the sidebar and persist across
-restarts.
+Settings open from the command bar as a full-window view with General,
+Appearance and Browser tabs, and persist across restarts.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -303,7 +311,7 @@ restarts.
 | Detect clipboard links | On | Prompt when a copied download link is detected on focus |
 | Start on system boot | Off | Launch R-IDM when the system starts |
 | Theme | Dark | Light, dark, or follow the system |
-| Accent color | Emerald | Highlight color used across the UI |
+| Accent color | Cobalt | Highlight color used across the UI |
 
 ## Privacy and security
 
