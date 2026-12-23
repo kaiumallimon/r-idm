@@ -39,14 +39,14 @@ export function CommandBar({ value, onValue, onSubmitUrl, onAdd, settingsTrigger
   }, []);
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-20 px-5 pt-5 pb-14 -mb-10 select-none">
+    <header ref={headerRef} className="sticky top-0 z-20 pointer-events-none px-5 pt-5 pb-14 -mb-10 select-none">
       <div
         ref={fadeRef}
         aria-hidden
         style={{ opacity: 0 }}
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-ridm-ground via-ridm-ground/95 via-60% to-transparent"
       />
-      <div className="relative flex items-center gap-2.5">
+      <div className="relative flex items-center gap-2.5 pointer-events-auto">
       <h1 className="me-2 shrink-0">
         <img src="/r-idm-glossy-transparent-light-bg.svg" alt="R-IDM" className="size-9 object-contain dark:hidden" />
         <img src="/r-idm-glossy-transparent.svg" alt="" aria-hidden className="hidden size-9 object-contain dark:block" />
