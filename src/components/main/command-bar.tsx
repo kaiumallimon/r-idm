@@ -15,7 +15,7 @@ export interface CommandBarProps {
 /** design.md s6: title, 48px pill input (radius 24), Add, Settings; gap 10. */
 export function CommandBar({ value, onValue, onSubmitUrl, onAdd, settingsTrigger, inputRef }: CommandBarProps) {
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-2.5 bg-gradient-to-b from-ridm-ground via-ridm-ground/85 to-transparent px-5 pt-5 pb-8 -mb-4 select-none">
+    <header className="sticky top-0 z-20 flex items-center gap-2.5 bg-gradient-to-b from-ridm-ground via-ridm-ground/95 via-60% to-transparent px-5 pt-5 pb-14 -mb-10 select-none">
       <h1 className="me-2 shrink-0">
         <img src="/r-idm-glossy-transparent-light-bg.svg" alt="R-IDM" className="size-9 object-contain dark:hidden" />
         <img src="/r-idm-glossy-transparent.svg" alt="" aria-hidden className="hidden size-9 object-contain dark:block" />
