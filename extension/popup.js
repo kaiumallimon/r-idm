@@ -27,10 +27,25 @@ function setPairedUI(paired) {
   if (paired) tokenInput.value = "";
 }
 
-chrome.storage.local.get({ capture: true, ridmToken: "", lastError: "" }, ({ capture, ridmToken, lastError }) => {
+const DECISIONS = {
+  captured: "Captured by R-IDM",
+  "skipped-non-http": "Skipped: not an http(s) link (blob/data)",
+  "toggle-off": "Skipped: capture is off",
+  pairing: "Not captured: pairing required",
+  "bridge-error": "Not captured: R-IDM app unreachable",
+};
+function showLastCapture(lc) {
+  const el = document.getElementById("lastCapture");
+  if (!lc || !lc.at) { el.textContent = ""; return; }
+  const time = new Date(lc.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const what = [lc.host, lc.ext ? "." + lc.ext : ""].filter(Boolean).join(" ");
+  el.textContent = "Last download " + time + ": " + (DECISIONS[lc.decision] || lc.decision) + (what ? " (" + what + ")" : "");
+}
+chrome.storage.local.get({ capture: true, ridmToken: "", lastError: "", lastCapture: null }, ({ capture, ridmToken, lastError, lastCapture }) => {
   box.checked = capture;
   setPairedUI(Boolean(ridmToken) && lastError !== "pairing");
   showPairState(ridmToken, lastError);
+  showLastCapture(lastCapture);
 });
 box.addEventListener("change", () => chrome.storage.local.set({ capture: box.checked }));
 document.getElementById("save").addEventListener("click", async () => {

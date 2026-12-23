@@ -3,7 +3,7 @@
 body{font-family:system-ui,sans-serif;width:260px;margin:0;padding:14px;background:#09090b;color:#fafafa}
 h1{font-size:15px;margin:0} .head{display:flex;align-items:center;gap:9px;margin-bottom:8px} .head img{width:32px;height:32px;border-radius:8px} p{font-size:12px;color:#a1a1aa;margin:0 0 12px}
 label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
-#status{font-size:12px;margin-top:10px}
+#status{font-size:12px;margin-top:10px} #lastCapture{font-size:12px;color:#a1a1aa;margin-top:6px;line-height:1.4}
 .pair{margin-top:14px;padding-top:12px;border-top:1px solid #27272a}
 .pair p{margin:0 0 8px}
 .pair .row{display:flex;gap:6px}
@@ -19,6 +19,7 @@ label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 <p>Downloads are sent to the R-IDM app when it is running.</p>
 <label><input type="checkbox" id="capture"> Capture downloads</label>
 <div id="status">Checking app...</div>
+<div id="lastCapture"></div>
 <div class="pair">
 <p id="pairHelp">Pairing code: open R-IDM Settings, copy the code, paste it here.</p>
 <div class="row" id="pairRow"><input id="token" type="password" placeholder="Paste pairing code" autocomplete="off" spellcheck="false"><button id="save">Save</button></div>
