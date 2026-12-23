@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { categoryDir } from "@/categories";
-import { checksumAlgoFor, destDirOf, friendlyError, numberedName, type Download, type Status } from "@/lib/download";
+import { checksumAlgoFor, destDirOf, friendlyError, numberedName, sanitizeFilename, type Download, type Status } from "@/lib/download";
 
 export type StartDownload = (d: Download, force?: boolean, tempOverwrite?: boolean) => Promise<void>;
 
@@ -152,7 +152,7 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
 
   useEffect(() => {
     const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string; referer?: string; userAgent?: string; scheduledAt?: number; folder?: string }>("capture-confirmed", (event) => {
-      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, referer: event.payload.referer, userAgent: event.payload.userAgent, saveDir: event.payload.folder, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
+      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: sanitizeFilename(event.payload.filename), size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, referer: event.payload.referer, userAgent: event.payload.userAgent, saveDir: event.payload.folder, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
       setDownloads((prev) => [d, ...prev]);
       if (!event.payload.scheduledAt) setTimeout(() => startRef.current(d), 50);
     });
@@ -175,7 +175,7 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
     setSchedTime("");
     try {
       const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>("probe_url", { url: trimmed });
-      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "ready" } : d));
+      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: sanitizeFilename(probe.filename), size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "ready" } : d));
     } catch (e) {
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: trimmed, status: "failed", error: String(e) } : d));
     }
@@ -226,6 +226,7 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
       );
       for (const { probe } of probes) {
         if (!probe) continue;
+        probe.filename = sanitizeFilename(probe.filename);
         let name = probe.filename;
         const destOf = (n: string) => `${categoryDir(base, n)}/${n}`;
         let clash = taken.has(destOf(name).toLowerCase()) || takenNames.has(name.toLowerCase());
@@ -249,7 +250,7 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
     }
     for (const { entry, probe, error } of probes) {
       if (probe) {
-        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "queued" } : d));
+        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: sanitizeFilename(probe.filename), size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "queued" } : d));
       } else {
         setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: entry.url, status: "failed", error: error ?? "Probe failed" } : d));
       }

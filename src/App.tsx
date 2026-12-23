@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/base/buttons/button";
 import { categoryDir, categoryOf } from "./categories";
-import { destDirOf, friendlyError, type Download, type Status } from "@/lib/download";
+import { destDirOf, friendlyError, sanitizeFilename, type Download, type Status } from "@/lib/download";
 import { RenameDialog } from "@/components/dialogs/rename-dialog";
 import { RefreshLinkDialog } from "@/components/dialogs/refresh-link-dialog";
 import { PropertiesDialog } from "@/components/dialogs/properties-dialog";
@@ -332,8 +332,8 @@ export default function App() {
       {renaming && (
         <RenameDialog text={renameText} onText={setRenameText} onClose={() => setRenaming(null)}
           onRename={async () => {
-            const name = renameText.trim();
-            if (!name || name === renaming.filename) { setRenaming(null); return; }
+            const name = sanitizeFilename(renameText);
+            if (!renameText.trim() || name === renaming.filename) { setRenaming(null); return; }
             try {
               await invoke("rename_file", { from: `${destDirOf(renaming, dir)}/${renaming.filename}`, to: `${renaming.saveDir ?? categoryDir(dir, name)}/${name}` });
               setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));

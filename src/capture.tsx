@@ -9,6 +9,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { categoryDir } from "./categories";
 import { applyStoredAppearance } from "@/lib/appearance";
+import { sanitizeFilename } from "@/lib/download";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/bricolage-grotesque";
 import "./index.css";
@@ -56,12 +57,13 @@ function Capture() {
       });
     }).catch(() => {});
   }, []);
-  const finalDir = categoryDir(folder, filename.trim() || info?.filename || "download");
+  const cleanName = sanitizeFilename(filename.trim() || info?.filename || "download");
+  const finalDir = categoryDir(folder, cleanName);
 
   useEffect(() => {
     invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url, cookie, referer, userAgent })
-      .then((p) => { const name = givenName || p.filename; setInfo({ filename: name, size: p.size, supportsRange: p.supports_range }); setFilename((cur) => cur || name); })
-      .catch(() => { const name = givenName || url.split("/").pop() || "download"; setInfo({ filename: name, size: null, supportsRange: false }); setFilename((cur) => cur || name); });
+      .then((p) => { const name = sanitizeFilename(givenName || p.filename); setInfo({ filename: name, size: p.size, supportsRange: p.supports_range }); setFilename((cur) => cur || name); })
+      .catch(() => { const name = sanitizeFilename(givenName || url.split("/").pop() || "download"); setInfo({ filename: name, size: null, supportsRange: false }); setFilename((cur) => cur || name); });
   }, []);
 
   // design.md s7 Capture: 460x540, growing to 620 high while Later is open.
@@ -80,7 +82,7 @@ function Capture() {
   const start = async () => {
     if (!info || scheduleInvalid) return;
     const when = scheduleWhen;
-    await emit("capture-confirmed", { url, filename: filename.trim() || info.filename, size: info.size, supportsRange: info.supportsRange, cookie, referer, userAgent, folder: finalDir, scheduledAt: when > Date.now() ? when : undefined });
+    await emit("capture-confirmed", { url, filename: cleanName, size: info.size, supportsRange: info.supportsRange, cookie, referer, userAgent, folder: finalDir, scheduledAt: when > Date.now() ? when : undefined });
     close();
   };
 
@@ -101,6 +103,7 @@ function Capture() {
       <div className="flex flex-col gap-1">
         <span className="text-ridm-body text-ridm-muted">File name</span>
         <Input size="capture" aria-label="File name" value={filename} onChange={setFilename}
+          onBlur={() => { if (filename.trim()) setFilename(sanitizeFilename(filename)); }}
           placeholder={info ? info.filename : "Checking link…"} spellCheck="false"
           fieldClassName="bg-ridm-surface hover:bg-ridm-surface" />
       </div>

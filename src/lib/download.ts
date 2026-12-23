@@ -79,6 +79,34 @@ export function validatorsMatch(se?: string, sm?: string, ce?: string | null, cm
   return false;
 }
 
+// Mirror engine sanitize_filename exactly, so a typed name in the list is
+// always the name Rust writes to disk (a:b.zip -> a_b.zip).
+export function sanitizeFilename(name: string): string {
+  const base = name.split(/[\\/]/).reverse().find((seg) => seg.trim()) ?? "";
+  const cleaned = [...base]
+    .filter((c) => !/\p{Cc}/u.test(c))
+    .map((c) => '<>:"|?*'.includes(c) ? "_" : c)
+    .join("");
+  const trimmed = cleaned.trim().replace(/^\.+/, "").trim().replace(/[. ]+$/, "");
+  if (!trimmed) return "download";
+  const stem = trimmed.split(".")[0];
+  const reserved = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(stem);
+  const full = reserved ? `_${trimmed}` : trimmed;
+  const chars = [...full];
+  if (chars.length > 200) {
+    const dot = full.lastIndexOf(".");
+    if (dot > 0) {
+      const ext = full.slice(dot + 1);
+      if (ext && [...ext].length <= 20) {
+        const keep = 200 - [...ext].length - 1;
+        return `${[...full.slice(0, dot)].slice(0, keep).join("").replace(/[. ]+$/, "")}.${ext}`;
+      }
+    }
+    return chars.slice(0, 200).join("").replace(/[. ]+$/, "");
+  }
+  return full;
+}
+
 export function destDirOf(d: Download, base: string): string {
   return d.saveDir ?? categoryDir(base, d.filename);
 }
@@ -112,4 +140,3 @@ export function checksumAlgoFor(hash: string): string | null {
   return null;
 }
 export const algoLabel = (a?: string) => a === "sha256" ? "SHA-256" : a === "sha1" ? "SHA-1" : a === "md5" ? "MD5" : "Checksum";
-
