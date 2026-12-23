@@ -3,6 +3,14 @@
 All notable changes to R-IDM are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+Download-path performance and reliability work (see docs/performance.md).
+
+### Changed
+- Added a repeatable local benchmark (`scripts/bench.py`) and recorded
+  the v0.4.0 baseline before optimizing
+
 ## [0.4.0] - 2026-12-23
 
 Complete interface redesign, storage analysis, and reliability fixes since
