@@ -6,6 +6,7 @@ import {
   type StorageCategory,
 } from "@/lib/storage-stats";
 import { CategoryBars } from "./category-bars";
+import { GrowthChart } from "./growth-chart";
 import { StorageHero } from "./storage-hero";
 
 export interface StorageViewProps {
@@ -54,6 +55,7 @@ export function StorageView({
         <div className="flex flex-col gap-4">
           <StorageHero stats={stats} />
           <CategoryBars categories={stats.categories} onCategory={onCategory} />
+          <GrowthChart growth={stats.growth} />
         </div>
       )}
     </div>
