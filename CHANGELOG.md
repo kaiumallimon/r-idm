@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [
 Download-path performance and reliability work (see docs/performance.md).
 
 ### Changed
+- Stalled connections now fail after 30 s without bytes instead of hanging forever, and single-connection pause also lands during a stall
 - Workers run in a JoinSet with a cancellation token: pause or the first error cancels and joins every worker before status is reported, so retries never overlap orphaned writers; pause lands even during a server stall
 - Progress events are throttled to one per 250 ms per download from a single reporter (final state always delivered), and the segment strip uses per-bucket counters instead of scanning all pieces per chunk
 - Capture windows are destroyed on close instead of hidden; only the main window hides to the tray, so each captured download no longer leaves a WebView process behind

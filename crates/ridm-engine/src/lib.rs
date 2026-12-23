@@ -16,7 +16,13 @@ fn client_with(headers: &Headers, timeout_secs: u64) -> Result<reqwest::Client, 
             map.insert(name, val);
         }
     }
-    Ok(reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(timeout_secs)).default_headers(map).build()?)
+    Ok(reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(timeout_secs))
+        // A stalled body must error, not hang forever: no bytes for
+        // 30 s fails the piece (retry/resume handles it from there).
+        .read_timeout(std::time::Duration::from_secs(30))
+        .default_headers(map)
+        .build()?)
 }
 
 pub struct Progress {
@@ -225,23 +231,44 @@ where
     let response = client_with(headers, 15)?.get(url).send().await?.error_for_status()?;
     let total = response.content_length();
     let reporter = Reporter::new(std::sync::Arc::new(on_progress), total);
+    let token = CancelToken::new();
+    let pause_watcher = {
+        let token = token.clone();
+        let pause_flag = pause_flag.clone();
+        tokio::spawn(async move {
+            loop {
+                if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                    token.cancel();
+                    return;
+                }
+                if token.is_cancelled() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+        })
+    };
     let mut file = File::create(dest).await?;
     let mut stream = response.bytes_stream();
     let mut downloaded: u64 = 0;
 
-    while let Some(chunk) = stream.next().await {
-        if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
-            file.flush().await?;
-            reporter.report_final(downloaded, Vec::new());
-            return Err("paused".into());
-        }
-        let chunk = chunk?;
+    loop {
+        let chunk = tokio::select! {
+            _ = token.cancelled() => {
+                file.flush().await?;
+                reporter.report_final(downloaded, Vec::new());
+                pause_watcher.abort();
+                return Err("paused".into());
+            }
+            next = stream.next() => match next { Some(c) => c?, None => break },
+        };
         file.write_all(&chunk).await?;
         downloaded += chunk.len() as u64;
         reporter.maybe_report(|| Progress { downloaded, total, segments: Vec::new() });
         throttle(chunk.len() as u64).await;
     }
     file.flush().await?;
+    pause_watcher.abort();
     reporter.report_final(downloaded, Vec::new());
     Ok(downloaded)
 }
