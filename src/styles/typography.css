@@ -255,3 +255,20 @@
   --text-caption-2-bold--letter-spacing: 0.2px;
   --text-caption-2-bold--font-weight: 700;
 }
+
+/* R-IDM type utilities (design.md section 4) */
+body { font-family: var(--font-ui); }
+@utility ridm-tabular { font-variant-numeric: tabular-nums; }
+@utility text-speed-hero { font-family: var(--font-display); font-size: 88px; line-height: 96px; font-weight: 700; letter-spacing: -3px; font-variant-numeric: tabular-nums; }
+@utility text-stat-total { font-family: var(--font-display); font-size: 52px; line-height: 58px; font-weight: 700; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+@utility text-size-hero { font-family: var(--font-display); font-size: 52px; line-height: 57px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+@utility text-speed-lane { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+@utility text-stepper-value { font-family: var(--font-display); font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+@utility text-empty-title { font-family: var(--font-display); font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: 0; }
+@utility text-app-title { font-family: var(--font-display); font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: 0; }
+@utility text-ridm-title { font-family: var(--font-display); font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: 0; }
+@utility text-ridm-section { font-family: var(--font-display); font-size: 15px; line-height: 20px; font-weight: 700; letter-spacing: 0; }
+@utility text-item-title { font-family: var(--font-ui); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+@utility text-ridm-body { font-family: var(--font-ui); font-size: 13px; line-height: 18px; font-weight: 400; letter-spacing: 0; }
+@utility text-ridm-button { font-family: var(--font-ui); font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: 0; }
+@utility text-ridm-badge { font-family: var(--font-ui); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0; }

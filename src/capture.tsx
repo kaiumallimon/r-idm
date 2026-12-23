@@ -5,6 +5,8 @@ import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { categoryDir } from "./categories";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/bricolage-grotesque";
 import "./index.css";
 
 const savedTheme = localStorage.getItem("ridm-theme") ?? "dark";

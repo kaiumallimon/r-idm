@@ -1117,3 +1117,95 @@
     display: none;
   }
 }
+
+/* R-IDM design tokens (design.md section 3) */
+:root {
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --ridm-ground: #eef0f5;
+  --ridm-surface: #ffffff;
+  --ridm-control: #eef0f5;
+  --ridm-text: #12141c;
+  --ridm-muted: #5b6070;
+  --ridm-panel: #12141c;
+  --ridm-panel-text: #ffffff;
+  --ridm-panel-muted: #aab0c4;
+  --ridm-panel-control: #2b2f42;
+  --ridm-live: #d4ff4f;
+  --ridm-live-text: #12141c;
+  --ridm-active-piece: #7f8cff;
+  --ridm-track: #dfe2ea;
+  --ridm-accent: #2f46f5;
+  --ridm-accent-text: #2f46f5;
+  --ridm-accent-on: #ffffff;
+  --ridm-danger: #c6283d;
+  --ridm-danger-soft: #ffe0e4;
+  --ridm-success-soft: #cdf3df;
+  --ridm-drop-soft: #dfe3ff;
+  --ridm-badge-video: #ffd6e7;
+  --ridm-badge-images: #d9ddff;
+  --ridm-badge-compressed: #ffe7b8;
+  --ridm-badge-documents: #cdf3df;
+  --ridm-badge-music: #e9dcff;
+  --ridm-badge-programs: #e4e6ee;
+  --ridm-badge-other: #e4e6ee;
+  --ridm-badge-text: #12141c;
+  /* BoardUI semantic mapping */
+  --color-background-full: var(--ridm-ground);
+  --color-background-primary-default: var(--ridm-surface);
+  --color-background-secondary-default: var(--ridm-control);
+  --color-text-primary: var(--ridm-text);
+  --color-text-secondary: var(--ridm-muted);
+  --color-border-focus-ring: var(--ridm-accent);
+}
+.dark {
+  --ridm-ground: #0a0b10;
+  --ridm-surface: #171a25;
+  --ridm-control: #262a39;
+  --ridm-text: #eef0f5;
+  --ridm-muted: #aab0c4;
+  --ridm-panel: #1c2030;
+  --ridm-track: #2b2f42;
+  --ridm-accent-text: #8b9bff;
+  --ridm-danger-soft: #4a1d27;
+  --ridm-success-soft: #163d2a;
+  --ridm-drop-soft: #1d2350;
+  --color-background-full: var(--ridm-ground);
+  --color-background-primary-default: var(--ridm-surface);
+  --color-background-secondary-default: var(--ridm-control);
+  --color-text-primary: var(--ridm-text);
+  --color-text-secondary: var(--ridm-muted);
+  --color-border-focus-ring: var(--ridm-accent);
+}
+/* Accent choices (design.md section 3); live never changes */
+:root[data-accent="Cobalt"] { --ridm-accent: #2f46f5; --ridm-accent-on: #ffffff; }
+:root[data-accent="Emerald"] { --ridm-accent: #10b981; --ridm-accent-on: #12141c; }
+:root[data-accent="Violet"] { --ridm-accent: #7c3aed; --ridm-accent-on: #ffffff; }
+:root[data-accent="Rose"] { --ridm-accent: #f43f5e; --ridm-accent-on: #12141c; }
+:root[data-accent="Amber"] { --ridm-accent: #f59e0b; --ridm-accent-on: #12141c; }
+:root[data-accent="Cyan"] { --ridm-accent: #06b6d4; --ridm-accent-on: #12141c; }
+:root:not(.dark)[data-accent="Violet"] { --ridm-accent-text: #7c3aed; }
+:root:not(.dark)[data-accent="Rose"] { --ridm-accent-text: #f43f5e; }
+/* Emerald/Amber/Cyan keep cobalt accent-text on light surfaces */
+@theme inline {
+  --color-ridm-ground: var(--ridm-ground);
+  --color-ridm-surface: var(--ridm-surface);
+  --color-ridm-control: var(--ridm-control);
+  --color-ridm-text: var(--ridm-text);
+  --color-ridm-muted: var(--ridm-muted);
+  --color-ridm-panel: var(--ridm-panel);
+  --color-ridm-panel-text: var(--ridm-panel-text);
+  --color-ridm-panel-muted: var(--ridm-panel-muted);
+  --color-ridm-panel-control: var(--ridm-panel-control);
+  --color-ridm-live: var(--ridm-live);
+  --color-ridm-active-piece: var(--ridm-active-piece);
+  --color-ridm-track: var(--ridm-track);
+  --color-ridm-accent: var(--ridm-accent);
+  --color-ridm-accent-text: var(--ridm-accent-text);
+  --color-ridm-danger: var(--ridm-danger);
+  --color-ridm-danger-soft: var(--ridm-danger-soft);
+  --color-ridm-success-soft: var(--ridm-success-soft);
+  --color-ridm-drop-soft: var(--ridm-drop-soft);
+  --font-ui: var(--font-ui);
+  --font-display: var(--font-display);
+}
