@@ -37,9 +37,42 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
       return [];
     }
   });
+  // Persist on structural/status changes immediately; progress-only
+  // updates (downloaded/speed/segments ticking ~4x/s) persist at most
+  // every 5 s, plus on unload. Serializing the whole list per tick
+  // was pure churn on the main thread.
+  const persistRef = useRef<Download[]>(downloads);
+  persistRef.current = downloads;
+  const persistSignatureRef = useRef("");
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    localStorage.setItem("ridm-downloads", JSON.stringify(downloads.map((d) => ({ ...d, cookie: undefined }))));
+    const persist = () => {
+      persistTimerRef.current = null;
+      try {
+        localStorage.setItem("ridm-downloads", JSON.stringify(persistRef.current.map((d) => ({ ...d, cookie: undefined }))));
+      } catch { /* storage full/unavailable: list still works in memory */ }
+    };
+    const signature = JSON.stringify(downloads.map((d) => [
+      d.id, d.status, d.filename, d.size, d.url, d.saveDir, d.scheduledAt,
+      d.completedAt, d.error, d.checksumStatus, d.tempOverwrite,
+    ]));
+    if (signature !== persistSignatureRef.current) {
+      persistSignatureRef.current = signature;
+      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+      persist();
+    } else if (!persistTimerRef.current) {
+      persistTimerRef.current = setTimeout(persist, 5000);
+    }
   }, [downloads]);
+  useEffect(() => {
+    const onUnload = () => {
+      try {
+        localStorage.setItem("ridm-downloads", JSON.stringify(persistRef.current.map((d) => ({ ...d, cookie: undefined }))));
+      } catch { /* ignore */ }
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, []);
   useEffect(() => {
     const tick = () => {
       const now = Date.now();
