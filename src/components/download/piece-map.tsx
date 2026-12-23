@@ -19,17 +19,32 @@ export function pieceCells(
   if (blocks.length === 0) return cells;
   const per = Math.floor(total / blocks.length);
   const extra = total - per * blocks.length;
-  let offset = 0;
+  let filledTotal = 0;
+  let activeTotal = 0;
   blocks.forEach(([done, length], i) => {
     const block = per + (i < extra ? 1 : 0);
     const ratio = length > 0 ? Math.min(1, Math.max(0, done / length)) : 0;
     const filled = Math.floor(ratio * block);
-    for (let j = 0; j < filled && offset + j < total; j++) cells[offset + j] = 1;
-    if (active && filled < block && ratio < 1 && offset + filled < total) {
-      cells[offset + filled] = 2;
-    }
-    offset += block;
+    filledTotal += filled;
+    if (active && filled < block && ratio < 1) activeTotal += 1;
   });
+  // Spread filled/active cells evenly across the whole grid instead of
+  // clustering them in the first column of each segment block, so few
+  // segments still read as a full-width piece map.
+  const place = (count: number, state: PieceState) => {
+    if (count <= 0) return;
+    for (let k = 0; k < count; k++) {
+      let idx = Math.floor(((k + 0.5) * total) / count);
+      while (idx < total && cells[idx] !== 0) idx++;
+      if (idx >= total) {
+        idx = cells.indexOf(0);
+        if (idx === -1) return;
+      }
+      cells[idx] = state;
+    }
+  };
+  place(Math.min(total, filledTotal), 1);
+  place(activeTotal, 2);
   return cells;
 }
 
@@ -73,7 +88,7 @@ export const PieceMap = memo(function PieceMap({
         styles.getPropertyValue("--ridm-live").trim(),
         styles.getPropertyValue("--ridm-active-piece").trim(),
       ];
-      const cells = pieceCells(cols * rows, segments, downloaded, size, variant === "hero" && downloading);
+      const cells = pieceCells(cols * rows, segments, downloaded, size, downloading);
       const gap = 3;
       const cellW = (rect.width - gap * (cols - 1)) / cols;
       const cellH = variant === "lane" ? 10 : (rect.height - gap * (rows - 1)) / rows;
@@ -97,9 +112,15 @@ export const PieceMap = memo(function PieceMap({
       <div
         role="img"
         aria-label="Piece map, size unknown"
-        className={cx("h-2 overflow-hidden rounded-full bg-ridm-panel-control", className)}
+        className={cx(
+          "flex w-full items-center",
+          variant === "lane" ? "h-[49px]" : "aspect-[24/7]",
+          className,
+        )}
       >
-        <div className="h-full w-1/3 rounded-full bg-ridm-live" />
+        <div className="h-2 w-full overflow-hidden rounded-full bg-ridm-panel-control">
+          <div className="h-full w-1/3 rounded-full bg-ridm-live" />
+        </div>
       </div>
     );
   }

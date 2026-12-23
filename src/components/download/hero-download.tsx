@@ -16,7 +16,7 @@ export const HeroDownload = memo(function HeroDownload({ download: d, connection
   const speed = speedParts(d.speed);
   const conns = connections ?? (d.segments.length || undefined);
   const meta = [
-    d.size ? `${fmt(d.downloaded)} of ${fmt(d.size)}` : fmt(d.downloaded),
+    d.size ? `${fmt(d.downloaded)} of ${fmt(d.size)}` : `${fmt(d.downloaded)} downloaded · size unknown`,
     etaText(d),
     conns ? `${conns} connections` : "",
   ].filter(Boolean).join(" · ");

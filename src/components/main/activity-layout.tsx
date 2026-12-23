@@ -142,12 +142,12 @@ export function ActivityLayout({
             onPauseAll={active.length || waiting.length ? onPauseAll : undefined}
           />
           {top.length <= 3 ? (
-            <div className="grid grid-cols-3 gap-3 max-[900px]:grid-cols-2">
+            <div className={`grid items-stretch gap-3 ${top.length === 2 ? "grid-cols-2" : "grid-cols-3 max-[900px]:grid-cols-2"}`}>
               <AnimatePresence mode="popLayout" initial={false}>
               {top.map((d) => (
-                <motion.div key={d.id} {...itemMotion}>
+                <motion.div key={d.id} {...itemMotion} className="h-full min-w-0">
                 <DownloadLane
-                  download={d}
+                  download={d} connections={segments}
                   onPause={d.status === "downloading" ? onPause : undefined}
                   onCancel={d.status === "downloading" ? onCancel : undefined}
                   onPrimary={d.status !== "downloading" ? onPrimary : undefined}
