@@ -40,7 +40,20 @@ function Capture() {
   })();
   const [info, setInfo] = useState<{ filename: string; size: number | null; supportsRange: boolean } | null>(null);
   const [filename, setFilename] = useState("");
-  const [folder, setFolder] = useState(() => localStorage.getItem("ridm-dir") ?? "~/Downloads");
+  const [folder, setFolder] = useState(() => localStorage.getItem("ridm-dir") ?? "");
+  useEffect(() => {
+    // Never use a literal "~/Downloads": relative paths resolve against
+    // the app working directory and create a real "~" folder there.
+    invoke<string>("default_download_dir").then((def) => {
+      const home = def.replace(/\/Downloads$/, "");
+      setFolder((cur) => {
+        if (!cur) return def;
+        if (cur === "~") return home;
+        if (cur.startsWith("~/") || cur.startsWith("~\\")) return home + cur.slice(1).replace(/\\/g, "/");
+        return cur;
+      });
+    }).catch(() => {});
+  }, []);
   const finalDir = categoryDir(folder, filename.trim() || info?.filename || "download");
 
   useEffect(() => {

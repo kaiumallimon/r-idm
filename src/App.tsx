@@ -314,8 +314,13 @@ export default function App() {
 
   useEffect(() => {
     const savedDir = localStorage.getItem("ridm-dir");
-    if (savedDir) setDir(savedDir);
-    else invoke<string>("default_download_dir").then(setDir);
+    invoke<string>("default_download_dir").then((def) => {
+      const home = def.replace(/\/Downloads$/, "");
+      const expand = (p?: string) => p === "~" ? home : p && (p.startsWith("~/") || p.startsWith("~\\")) ? home + p.slice(1).replace(/\\/g, "/") : p;
+      setDir(expand(savedDir ?? undefined) ?? def);
+      // Migrate entries saved with a literal "~/..." folder (old capture bug).
+      setDownloads((prev) => prev.map((d) => d.saveDir && expand(d.saveDir) !== d.saveDir ? { ...d, saveDir: expand(d.saveDir) } : d));
+    }).catch(() => { if (savedDir) setDir(savedDir); });
     const unlisten = listen<{ id: string; downloaded: number; total: number | null; segments: [number, number][]; status: string; error: string | null }>(
       "download-progress",
       (event) => {

@@ -120,6 +120,15 @@ struct ProgressEvent {
 /// the user's chosen download folder plus category, so it is kept as-is.
 fn safe_dest(dest: &str) -> Option<PathBuf> {
     use std::path::Component;
+    // Expand a leading "~" so a literal tilde folder is never created
+    // relative to the app working directory.
+    let expanded;
+    let dest = if dest == "~" || dest.starts_with("~/") || dest.starts_with("~\\") {
+        let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+        if home.is_empty() { return None; }
+        expanded = format!("{}{}", home, dest[1..].replace('\\', "/"));
+        &expanded
+    } else { dest };
     let path = PathBuf::from(dest);
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return None;
