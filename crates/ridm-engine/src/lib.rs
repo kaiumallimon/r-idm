@@ -1,4 +1,7 @@
+mod progress;
+
 use futures_util::StreamExt;
+use progress::{BucketCounters, Reporter};
 use std::path::Path;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
@@ -212,13 +215,14 @@ pub async fn download_single<F>(
     dest: &Path,
     headers: &Headers,
     pause_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
 where
-    F: FnMut(Progress),
+    F: Fn(Progress) + Send + Sync + 'static,
 {
     let response = client_with(headers, 15)?.get(url).send().await?.error_for_status()?;
     let total = response.content_length();
+    let reporter = Reporter::new(std::sync::Arc::new(on_progress), total);
     let mut file = File::create(dest).await?;
     let mut stream = response.bytes_stream();
     let mut downloaded: u64 = 0;
@@ -226,15 +230,17 @@ where
     while let Some(chunk) = stream.next().await {
         if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
             file.flush().await?;
+            reporter.report_final(downloaded, Vec::new());
             return Err("paused".into());
         }
         let chunk = chunk?;
         file.write_all(&chunk).await?;
         downloaded += chunk.len() as u64;
-        on_progress(Progress { downloaded, total, segments: Vec::new() });
+        reporter.maybe_report(|| Progress { downloaded, total, segments: Vec::new() });
         throttle(chunk.len() as u64).await;
     }
     file.flush().await?;
+    reporter.report_final(downloaded, Vec::new());
     Ok(downloaded)
 }
 
@@ -264,7 +270,7 @@ where
         file.set_len(total)?;
     }
     let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let on_progress = std::sync::Arc::new(on_progress);
+    let reporter = std::sync::Arc::new(Reporter::new(std::sync::Arc::new(on_progress), Some(total)));
     let client = client_with(&headers, 15)?;
     let mut handles = Vec::new();
     for i in 0..segments {
@@ -274,7 +280,7 @@ where
         let dest = dest.to_path_buf();
         let client = client.clone();
         let downloaded = downloaded.clone();
-        let on_progress = on_progress.clone();
+        let reporter = reporter.clone();
         handles.push(tokio::spawn(async move {
             let resp = client
                 .get(&url)
@@ -296,7 +302,7 @@ where
                 let done = downloaded
                     .fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed)
                     + chunk.len() as u64;
-                on_progress(Progress { downloaded: done, total: Some(total), segments: Vec::new() });
+                reporter.maybe_report(|| Progress { downloaded: done, total: Some(total), segments: Vec::new() });
             }
             file.flush().await?;
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
@@ -305,6 +311,7 @@ where
     for handle in handles {
         handle.await??;
     }
+    reporter.report_final(total, Vec::new());
     Ok(total)
 }
 
@@ -501,7 +508,14 @@ where
     let partials = std::sync::Arc::new(
         (0..workers).map(|_| std::sync::atomic::AtomicU64::new(0)).collect::<Vec<_>>(),
     );
-    let on_progress = std::sync::Arc::new(on_progress);
+    let reporter = std::sync::Arc::new(Reporter::new(std::sync::Arc::new(on_progress), Some(total)));
+    let buckets = std::sync::Arc::new(BucketCounters::new(total, workers));
+    for i in 0..piece_count {
+        if pieces.lock().unwrap()[i] == 1 {
+            let (s, e) = piece_range(i);
+            buckets.add_range(s, e);
+        }
+    }
     let client = client_with(&headers, 15)?;
 
     let save_state = {
@@ -538,7 +552,8 @@ where
         let pieces = pieces.clone();
         let completed = completed.clone();
         let partials = partials.clone();
-        let on_progress = on_progress.clone();
+        let reporter = reporter.clone();
+        let buckets = buckets.clone();
         let pause_flag = pause_flag.clone();
         let save_state = save_state.clone();
         handles.push(tokio::spawn(async move {
@@ -578,29 +593,15 @@ where
                             got += take as u64;
                             partials[worker].store(got, std::sync::atomic::Ordering::Relaxed);
                             throttle(take as u64).await;
-                            let downloaded = completed.load(std::sync::atomic::Ordering::Relaxed)
-                                + partials.iter().map(|p| p.load(std::sync::atomic::Ordering::Relaxed)).sum::<u64>();
-                            // UI strip: aggregate pieces into `workers` buckets.
-                            let snapshot: Vec<(u64, u64)> = {
-                                let pieces = pieces.lock().unwrap();
-                                (0..workers)
-                                    .map(|b| {
-                                        let bs = total * b as u64 / workers as u64;
-                                        let be = total * (b as u64 + 1) / workers as u64;
-                                        let done: u64 = (0..piece_count)
-                                            .filter(|&i| pieces[i] == 1)
-                                            .map(|i| {
-                                                let (s, e) = piece_range(i);
-                                                let overlap_start = s.max(bs);
-                                                let overlap_end = (e + 1).min(be);
-                                                overlap_end.saturating_sub(overlap_start)
-                                            })
-                                            .sum();
-                                        (done, be - bs)
-                                    })
-                                    .collect()
-                            };
-                            on_progress(Progress { downloaded: downloaded.min(total), total: Some(total), segments: snapshot });
+                            reporter.maybe_report(|| {
+                                let downloaded = completed.load(std::sync::atomic::Ordering::Relaxed)
+                                    + partials.iter().map(|p| p.load(std::sync::atomic::Ordering::Relaxed)).sum::<u64>();
+                                Progress {
+                                    downloaded: downloaded.min(total),
+                                    total: Some(total),
+                                    segments: buckets.snapshot(),
+                                }
+                            });
                             if got >= len { break; }
                         }
                         file.flush().await?;
@@ -612,6 +613,7 @@ where
                     match result {
                         Ok(()) => {
                             pieces.lock().unwrap()[piece] = 1;
+                            buckets.add_range(start, end);
                             completed.fetch_add(len, std::sync::atomic::Ordering::Relaxed);
                             partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
                             save_state();
@@ -638,6 +640,7 @@ where
     for handle in handles {
         handle.await??;
     }
+    reporter.report_final(total, buckets.snapshot());
     let _ = std::fs::remove_file(&state_path);
     Ok(total)
 }
