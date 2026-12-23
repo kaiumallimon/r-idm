@@ -1,6 +1,8 @@
+mod cancel;
 mod progress;
 
 use futures_util::StreamExt;
+use cancel::CancelToken;
 use progress::{BucketCounters, Reporter};
 use std::path::Path;
 use tokio::fs::File;
@@ -272,7 +274,8 @@ where
     let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let reporter = std::sync::Arc::new(Reporter::new(std::sync::Arc::new(on_progress), Some(total)));
     let client = client_with(&headers, 15)?;
-    let mut handles = Vec::new();
+    let token = CancelToken::new();
+    let mut set = tokio::task::JoinSet::new();
     for i in 0..segments {
         let start = i * part;
         let end = if i == segments - 1 { total - 1 } else { (i + 1) * part - 1 };
@@ -281,7 +284,8 @@ where
         let client = client.clone();
         let downloaded = downloaded.clone();
         let reporter = reporter.clone();
-        handles.push(tokio::spawn(async move {
+        let token = token.clone();
+        set.spawn(async move {
             let resp = client
                 .get(&url)
                 .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
@@ -296,8 +300,11 @@ where
             let mut file = tokio::fs::OpenOptions::new().write(true).open(&dest).await?;
             tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
             let mut stream = resp.bytes_stream();
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk?;
+            loop {
+                let chunk = tokio::select! {
+                    _ = token.cancelled() => return Err::<(), Box<dyn std::error::Error + Send + Sync>>("cancelled".into()),
+                    next = stream.next() => match next { Some(c) => c?, None => break },
+                };
                 file.write_all(&chunk).await?;
                 let done = downloaded
                     .fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed)
@@ -306,10 +313,29 @@ where
             }
             file.flush().await?;
             Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
-        }));
+        });
     }
-    for handle in handles {
-        handle.await??;
+    let mut first_err: Option<Box<dyn std::error::Error + Send + Sync>> = None;
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                if first_err.is_none() && e.to_string() != "cancelled" {
+                    first_err = Some(e);
+                }
+                token.cancel();
+            }
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(Box::new(e));
+                }
+                token.cancel();
+            }
+        }
+    }
+    if let Some(e) = first_err {
+        reporter.report_final(downloaded.load(std::sync::atomic::Ordering::Relaxed), Vec::new());
+        return Err(e);
     }
     reporter.report_final(total, Vec::new());
     Ok(total)
@@ -543,7 +569,27 @@ where
     };
     let save_state = std::sync::Arc::new(save_state);
 
-    let mut handles = Vec::new();
+    // Pause and first-error both cancel every worker; all workers are
+    // joined before returning, so a retry can never overlap orphans
+    // still writing to the same file.
+    let token = CancelToken::new();
+    let pause_watcher = {
+        let token = token.clone();
+        let pause_flag = pause_flag.clone();
+        tokio::spawn(async move {
+            loop {
+                if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                    token.cancel();
+                    return;
+                }
+                if token.is_cancelled() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+        })
+    };
+    let mut set = tokio::task::JoinSet::new();
     for worker in 0..workers {
         let url = url.to_string();
         let dest = dest.to_path_buf();
@@ -556,10 +602,13 @@ where
         let buckets = buckets.clone();
         let pause_flag = pause_flag.clone();
         let save_state = save_state.clone();
-        handles.push(tokio::spawn(async move {
+        let token = token.clone();
+        set.spawn(async move {
             loop {
-                if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
-                    return Err::<(), Box<dyn std::error::Error + Send + Sync>>("paused".into());
+                if token.is_cancelled() {
+                    return Err::<(), Box<dyn std::error::Error + Send + Sync>>(
+                        if pause_flag.load(std::sync::atomic::Ordering::Relaxed) { "paused" } else { "cancelled" }.into(),
+                    );
                 }
                 let piece = { queue.lock().unwrap().pop_front() };
                 let Some(piece) = piece else { return Ok(()); };
@@ -582,12 +631,16 @@ where
                         tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await?;
                         let mut stream = resp.bytes_stream();
                         let mut got = 0u64;
-                        while let Some(chunk) = stream.next().await {
-                            if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
-                                file.flush().await?;
-                                return Err("paused".into());
-                            }
-                            let chunk = chunk?;
+                        loop {
+                            // select! so pause/cancel lands even when
+                            // the server stalls and no chunk arrives.
+                            let chunk = tokio::select! {
+                                _ = token.cancelled() => {
+                                    file.flush().await?;
+                                    return Err(if pause_flag.load(std::sync::atomic::Ordering::Relaxed) { "paused" } else { "cancelled" }.into());
+                                }
+                                next = stream.next() => match next { Some(c) => c?, None => break },
+                            };
                             let take = (len - got).min(chunk.len() as u64) as usize;
                             file.write_all(&chunk[..take]).await?;
                             got += take as u64;
@@ -621,7 +674,7 @@ where
                         }
                         Err(e) => {
                             partials[worker].store(0, std::sync::atomic::Ordering::Relaxed);
-                            if e.to_string() == "paused" {
+                            if e.to_string() == "paused" || e.to_string() == "cancelled" {
                                 save_state();
                                 return Err(e);
                             }
@@ -630,15 +683,48 @@ where
                                 return Err(e);
                             }
                             attempt += 1;
-                            tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))).await;
+                            tokio::select! {
+                                _ = token.cancelled() => {
+                                    save_state();
+                                    return Err(if pause_flag.load(std::sync::atomic::Ordering::Relaxed) { "paused" } else { "cancelled" }.into());
+                                }
+                                _ = tokio::time::sleep(std::time::Duration::from_secs(1u64 << attempt.min(4))) => {}
+                            }
                         }
                     }
                 }
             }
-        }));
+        });
     }
-    for handle in handles {
-        handle.await??;
+    let mut first_err: Option<Box<dyn std::error::Error + Send + Sync>> = None;
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                let msg = e.to_string();
+                if msg != "paused" && msg != "cancelled" && first_err.is_none() {
+                    first_err = Some(e);
+                }
+                token.cancel();
+            }
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(Box::new(e));
+                }
+                token.cancel();
+            }
+        }
+    }
+    pause_watcher.abort();
+    save_state();
+    let done = completed.load(std::sync::atomic::Ordering::Relaxed);
+    if pause_flag.load(std::sync::atomic::Ordering::Relaxed) {
+        reporter.report_final(done, buckets.snapshot());
+        return Err("paused".into());
+    }
+    if let Some(e) = first_err {
+        reporter.report_final(done, buckets.snapshot());
+        return Err(e);
     }
     reporter.report_final(total, buckets.snapshot());
     let _ = std::fs::remove_file(&state_path);
@@ -805,6 +891,60 @@ mod tests {
         assert_eq!(bytes, 128 * 1024);
         assert!(elapsed >= std::time::Duration::from_millis(900), "throttled, took {elapsed:?}");
         let _ = std::fs::remove_file(&dest);
+    }
+
+
+    #[tokio::test]
+    async fn pause_during_stall_returns_promptly() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // Server: HEAD ok with Range, GET sends a little then stalls.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let total = 4 * 1024 * 1024u64;
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if req.starts_with("HEAD") {
+                        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n");
+                        let _ = sock.write_all(head.as_bytes()).await;
+                        return;
+                    }
+                    let range = req.lines().find(|l| l.to_lowercase().starts_with("range:"))
+                        .unwrap_or("").to_string();
+                    let (start, end) = range.trim_start_matches(|c: char| !c.is_ascii_digit())
+                        .split_once('-').map(|(a, b)| (a.parse::<u64>().unwrap_or(0), b.trim().parse::<u64>().unwrap_or(total - 1)))
+                        .unwrap_or((0, total - 1));
+                    let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{end}/{total}\r\nConnection: close\r\n\r\n", end - start + 1);
+                    let _ = sock.write_all(head.as_bytes()).await;
+                    let _ = sock.write_all(&vec![1u8; 1024]).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                });
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("ridm-stall-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("file.bin");
+        let flag = Arc::new(AtomicBool::new(false));
+        let flip = flag.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            flip.store(true, Ordering::Relaxed);
+        });
+        let started = std::time::Instant::now();
+        let err = super::download_resumable_control(
+            &format!("http://{addr}/file.bin"), &dest, 4, Vec::new(), flag, |_| {},
+        ).await.unwrap_err();
+        assert_eq!(err.to_string(), "paused");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5),
+            "pause during stall took {:?}", started.elapsed());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
