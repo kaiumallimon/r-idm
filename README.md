@@ -27,7 +27,7 @@ later, capped with a strict speed limiter, and sorted automatically into
 category folders. A companion Chrome extension can capture browser downloads
 and hand them to R-IDM, including downloads that need you to be logged in.
 
-> **Project status:** R-IDM is young (first release: 0.1.0) and under active
+> **Project status:** R-IDM is young (current release: 0.2.0) and under active
 > development. It is usable for everyday HTTP/HTTPS downloads, but expect
 > rough edges, and please report the ones you find.
 
@@ -76,6 +76,7 @@ and hand them to R-IDM, including downloads that need you to be logged in.
   never destroys your existing file.
 - **Graceful fallback** - if a server does not support byte-range requests,
   or the file is small, R-IDM simply downloads it over a single connection.
+  Pause and the speed limiter work there too.
 
 ### App
 
@@ -115,8 +116,9 @@ and hand them to R-IDM, including downloads that need you to be logged in.
 - **Logged-in downloads work** - the extension passes the site's cookies to
   the local R-IDM app, so downloads behind a login do not fail or save a
   login page instead of your file.
-- **Safe fallback** - if R-IDM is not running, or capture is switched off in
-  the extension popup, Chrome downloads normally. Nothing breaks.
+- **Safe fallback** - if R-IDM is not running, capture is switched off in
+  the extension popup, or the extension is not paired yet, Chrome downloads
+  normally. Nothing breaks.
 
 ## How it works
 
@@ -187,7 +189,9 @@ flowchart LR
    starts saving the file.
 2. If capture is on, the extension collects the cookies for that site and
    sends the URL, filename and cookies to the R-IDM bridge at
-   `127.0.0.1:17322`. This is a local connection on your own machine; the
+   `127.0.0.1:17322`, proving itself with the pairing code you pasted into
+   the extension popup (see Chrome extension below). Requests without the
+   code, or from web-page origins, are rejected. This is a local connection on your own machine; the
    cookies go to your R-IDM app, which uses them only as a header on the
    download request to the original server.
 3. R-IDM shows its capture dialog on top of Chrome. You can start now,
@@ -226,11 +230,15 @@ It takes about a minute:
    from that folder, so do not delete it afterwards).
 2. Open `chrome://extensions` and enable **Developer mode** (top right).
 3. Click **Load unpacked** and select the unzipped folder.
-4. Keep R-IDM running. Downloads in Chrome will now offer the R-IDM dialog,
-   and right-clicking a link gives you **Download with R-IDM**.
+4. Pair the extension: in R-IDM open **Settings**, copy the extension
+   pairing code, click the R-IDM extension icon in Chrome, paste the code
+   and Save. The popup should say it is paired.
+5. Keep R-IDM running. Downloads in Chrome will now offer the R-IDM dialog,
+   and right-clicking a link gives you **Download with R-IDM**. Until the
+   extension is paired, Chrome downloads normally.
 
-The extension popup has a capture on/off toggle and shows whether the R-IDM
-app is reachable. To update the extension later, download the new
+The extension popup has a capture on/off toggle, the pairing code field,
+and shows whether the R-IDM app is reachable and paired. To update the extension later, download the new
 `extension.zip`, unzip it over the same folder, and click the reload icon on
 the extension card in `chrome://extensions`.
 
@@ -240,7 +248,7 @@ The extension asks for these permissions, and here is exactly why:
 | --- | --- |
 | `downloads` | Notice when Chrome is about to download a file, so it can offer R-IDM instead |
 | `contextMenus` | The "Download with R-IDM" right-click menu |
-| `storage` | Remember the capture on/off toggle |
+| `storage` | Remember the capture on/off toggle and the pairing code |
 | `cookies` + host access | Read the download site's cookies so logged-in downloads work when R-IDM fetches the file |
 | `http://127.0.0.1:17322/*` | Talk to the R-IDM app running on your own computer |
 
@@ -274,6 +282,7 @@ restarts.
 | Default segments | 8 | Workers per download, 1 to 32. More is not always faster; see the FAQ |
 | Max concurrent downloads | 3 | How many downloads run at once before the rest queue |
 | Speed limit | Unlimited | Combined cap for all downloads: 512 KB/s, 1, 2, 5 or 10 MB/s |
+| Extension pairing code | Generated on first run | Copy it into the Chrome extension popup to pair; regenerate to disconnect paired extensions |
 | Theme | Dark | Light, dark, or follow the system |
 | Accent color | Emerald | Highlight color used across the UI |
 
@@ -298,7 +307,15 @@ restarts.
   the app's local storage; resume state is a small JSON file in the hidden
   `.ridm/` folder next to your downloads. Deleting those deletes the data.
 - **Safe overwrite.** Replacing an existing file only happens after the new
-  download completes successfully.
+  download completes successfully. Renaming a download never overwrites an
+  existing file, and deleting an unfinished overwrite removes only the
+  temporary partial file, never your original.
+- **Filenames are sanitized.** Names suggested by servers or the browser are
+  reduced to a safe basename, so a hostile `../../` filename cannot write
+  outside your download folder.
+- **Resume is validated.** Saved pieces are reused only if the file on the
+  server still matches (ETag or Last-Modified). If it changed, the download
+  restarts cleanly instead of mixing old and new pieces.
 
 If you find a security issue, please do not post cookies, tokens or private
 URLs in a public issue. Contact the maintainer through their
@@ -385,7 +402,9 @@ node --check extension/background.js && node --check extension/popup.js
 1. Run the app: `npm run tauri dev`
 2. In Chrome, open `chrome://extensions`, enable **Developer mode**, click
    **Load unpacked**, and select the `extension/` folder.
-3. Download any file in Chrome, or right-click a link and choose
+3. Pair it: copy the pairing code from R-IDM Settings into the extension
+   popup and Save.
+4. Download any file in Chrome, or right-click a link and choose
    **Download with R-IDM**. After changing extension code, click the reload
    icon on the extension card.
 

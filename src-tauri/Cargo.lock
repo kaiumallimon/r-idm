@@ -2657,7 +2657,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "r-idm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rand 0.9.5",
  "ridm-engine",
@@ -2884,7 +2884,7 @@ dependencies = [
 
 [[package]]
 name = "ridm-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
