@@ -78,7 +78,7 @@ export interface ButtonLinkProps
 const styles = sortCx({
   base: [
     "inline-flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden",
-    "font-sans select-none cursor-default text-ridm-button",
+    "font-sans select-none cursor-pointer text-ridm-button",
     "button-press-motion",
     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ridm-accent-text",
     "disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
