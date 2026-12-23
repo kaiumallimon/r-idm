@@ -1151,6 +1151,7 @@
   --ridm-badge-other: #e4e6ee;
   --ridm-badge-text: #12141c;
   --ridm-scrim: rgba(10, 11, 16, 0.5);
+  --ridm-empty-border: #b9bfd0;
   /* Hover fills: 6% darker in light, 6% lighter in dark (design.md s6).
      Panel/live surfaces are dark in both themes, so they always lighten. */
   --ridm-accent-hover: color-mix(in srgb, var(--ridm-accent) 94%, black);
@@ -1257,6 +1258,15 @@
   --color-ridm-accent-on: var(--ridm-accent-on);
   --color-ridm-live-text: var(--ridm-live-text);
   --color-ridm-scrim: var(--ridm-scrim);
+  --color-ridm-badge-video: var(--ridm-badge-video);
+  --color-ridm-badge-images: var(--ridm-badge-images);
+  --color-ridm-badge-compressed: var(--ridm-badge-compressed);
+  --color-ridm-badge-documents: var(--ridm-badge-documents);
+  --color-ridm-badge-music: var(--ridm-badge-music);
+  --color-ridm-badge-programs: var(--ridm-badge-programs);
+  --color-ridm-badge-other: var(--ridm-badge-other);
+  --color-ridm-badge-text: var(--ridm-badge-text);
+  --color-ridm-empty-border: var(--ridm-empty-border);
   --color-ridm-accent-hover: var(--ridm-accent-hover);
   --color-ridm-surface-hover: var(--ridm-surface-hover);
   --color-ridm-control-hover: var(--ridm-control-hover);
