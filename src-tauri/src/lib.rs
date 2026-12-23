@@ -99,6 +99,8 @@ struct ProbeResult {
     supports_range: bool,
     content_type: Option<String>,
     final_url: String,
+    etag: Option<String>,
+    last_modified: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -140,6 +142,8 @@ async fn probe_url(url: String, cookie: Option<String>) -> Result<ProbeResult, S
         supports_range: p.supports_range,
         content_type: p.content_type,
         final_url: p.final_url,
+        etag: p.etag,
+        last_modified: p.last_modified,
     })
 }
 

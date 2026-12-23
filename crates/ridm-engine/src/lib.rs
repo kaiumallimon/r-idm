@@ -27,6 +27,10 @@ pub struct Probe {
     pub supports_range: bool,
     pub content_type: Option<String>,
     pub final_url: String,
+    /// Validators for resume safety: if the server file changes between
+    /// pause and resume, these detect it even when size is unchanged.
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
 }
 
 /// Phase 1.2: inspect a URL without downloading the body.
@@ -58,6 +62,8 @@ pub async fn probe_with(url: &str, headers: &Headers) -> Result<Probe, Box<dyn s
                 supports_range,
                 content_type: header_str(&headers, reqwest::header::CONTENT_TYPE),
                 final_url: resp.url().to_string(),
+                etag: header_str(&headers, reqwest::header::ETAG),
+                last_modified: header_str(&headers, reqwest::header::LAST_MODIFIED),
             });
         }
     }
@@ -88,6 +94,8 @@ pub async fn probe_with(url: &str, headers: &Headers) -> Result<Probe, Box<dyn s
         supports_range,
         content_type: header_str(&headers, reqwest::header::CONTENT_TYPE),
         final_url: resp.url().to_string(),
+        etag: header_str(&headers, reqwest::header::ETAG),
+        last_modified: header_str(&headers, reqwest::header::LAST_MODIFIED),
     })
 }
 
@@ -316,6 +324,45 @@ struct ResumeState {
     piece_size: u64,
     #[serde(default)]
     pieces: Vec<u8>, // 1 = piece fully downloaded
+    #[serde(default)]
+    etag: Option<String>,
+    #[serde(default)]
+    last_modified: Option<String>,
+}
+
+fn norm_validator(v: &Option<String>) -> Option<&str> {
+    v.as_deref().map(str::trim).filter(|v| !v.is_empty())
+}
+fn norm_etag(v: &str) -> &str {
+    v.strip_prefix("W/").unwrap_or(v).trim()
+}
+/// Decide whether saved pieces still belong to the file the server
+/// serves now. ETag is preferred; Last-Modified is the fallback.
+/// If a validator was stored but the server no longer sends a
+/// comparable one, that is a mismatch: restarting fresh is cheaper
+/// than silently mixing pieces from two versions of a file.
+/// No validators on either side keeps legacy URL+size behaviour.
+/// If-Range is deliberately not sent on piece requests: a validator
+/// mismatch there returns 200 with the full body, which piece
+/// workers reject, causing retry loops. Comparing validators at
+/// resume start, before any piece is reused, is the safe point.
+fn validators_match(
+    saved_etag: &Option<String>,
+    saved_modified: &Option<String>,
+    current_etag: &Option<String>,
+    current_modified: &Option<String>,
+) -> bool {
+    let (se, ce) = (norm_validator(saved_etag), norm_validator(current_etag));
+    let (sm, cm) = (norm_validator(saved_modified), norm_validator(current_modified));
+    if let (Some(se), Some(ce)) = (se, ce) {
+        return norm_etag(se) == norm_etag(ce);
+    }
+    if let (Some(sm), Some(cm)) = (sm, cm) {
+        return sm == cm;
+    }
+    // No comparable pair: match only when neither side ever had a
+    // validator. Stored-but-now-missing (or vice versa) is a mismatch.
+    se.is_none() && sm.is_none() && ce.is_none() && cm.is_none()
 }
 
 pub static SPEED_LIMIT_BPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -374,7 +421,7 @@ where
     if dest.exists() {
         if let Ok(text) = std::fs::read_to_string(&state_path) {
             if let Ok(saved) = serde_json::from_str::<ResumeState>(&text) {
-                if saved.url == url && saved.total == total {
+                if saved.url == url && saved.total == total && validators_match(&saved.etag, &saved.last_modified, &info.etag, &info.last_modified) {
                     if saved.piece_size == piece_size && saved.pieces.len() == piece_count {
                         pieces = saved.pieces;
                     } else if saved.segments > 0 && saved.done.len() == saved.segments as usize {
@@ -393,8 +440,11 @@ where
                 }
             }
         }
-    } else {
-        let file = std::fs::File::create(dest)?;
+    }
+    {
+        // Create if missing; set_len also truncates a stale file when
+        // resume state was discarded (changed file) or size changed.
+        let file = std::fs::OpenOptions::new().write(true).create(true).open(dest)?;
         file.set_len(total)?;
     }
     let completed_bytes: u64 = (0..piece_count)
@@ -426,6 +476,8 @@ where
         let pieces = pieces.clone();
         let state_path = state_path.clone();
         let url = url.to_string();
+        let etag = info.etag.clone();
+        let last_modified = info.last_modified.clone();
         move || {
             let snapshot = ResumeState {
                 url: url.clone(),
@@ -434,6 +486,8 @@ where
                 done: Vec::new(),
                 piece_size,
                 pieces: pieces.lock().unwrap().clone(),
+                etag: etag.clone(),
+                last_modified: last_modified.clone(),
             };
             let tmp = state_path.with_extension("tmp");
             if std::fs::write(&tmp, serde_json::to_string(&snapshot).unwrap_or_default()).is_ok() {
@@ -578,7 +632,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_filename;
+    use super::{sanitize_filename, validators_match, ResumeState};
 
     #[test]
     fn strips_unix_traversal() {
@@ -629,6 +683,35 @@ mod tests {
         let out = sanitize_filename(&long);
         assert_eq!(out.chars().count(), 200);
         assert!(out.ends_with(".zip"));
+    }
+
+    fn some(v: &str) -> Option<String> { Some(v.to_string()) }
+
+    #[test]
+    fn validator_matching() {
+        // ETag match / mismatch (weak prefix ignored)
+        assert!(validators_match(&some("\"abc\""), &None, &some("W/\"abc\""), &None));
+        assert!(!validators_match(&some("\"abc\""), &None, &some("\"xyz\""), &None));
+        // Last-Modified fallback when no ETags
+        assert!(validators_match(&None, &some("Wed, 23 Dec 2026 08:00:00 GMT"), &None, &some("Wed, 23 Dec 2026 08:00:00 GMT")));
+        assert!(!validators_match(&None, &some("Wed, 23 Dec 2026 08:00:00 GMT"), &None, &some("Wed, 23 Dec 2026 09:00:00 GMT")));
+        // ETag disappears but Last-Modified still comparable
+        assert!(validators_match(&some("\"abc\""), &some("Wed, 23 Dec 2026 08:00:00 GMT"), &None, &some("Wed, 23 Dec 2026 08:00:00 GMT")));
+        // Stored validator, server now sends none: mismatch, restart fresh
+        assert!(!validators_match(&some("\"abc\""), &None, &None, &None));
+        assert!(!validators_match(&None, &some("Wed, 23 Dec 2026 08:00:00 GMT"), &None, &None));
+        // Legacy state, no validators anywhere: URL+size behaviour kept
+        assert!(validators_match(&None, &None, &None, &None));
+        // Empty strings count as missing
+        assert!(validators_match(&some(""), &None, &None, &None));
+    }
+
+    #[test]
+    fn legacy_resume_state_deserializes() {
+        let old = r#"{"url":"https://x/f.bin","total":1048576,"segments":8,"done":[1,2],"piece_size":262144,"pieces":[1,0,1]}"#;
+        let st: ResumeState = serde_json::from_str(old).unwrap();
+        assert!(st.etag.is_none() && st.last_modified.is_none());
+        assert_eq!(st.pieces, vec![1, 0, 1]);
     }
 
     async fn serve_chunks(chunks: usize, chunk_len: usize, delay_ms: u64) -> String {
