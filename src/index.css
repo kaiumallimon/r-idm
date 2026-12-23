@@ -6,3 +6,5 @@
 .ridm-scroll::-webkit-scrollbar { width: 8px; }
 .ridm-scroll::-webkit-scrollbar-thumb { background: rgb(161 161 170 / .45); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
 .ridm-scroll::-webkit-scrollbar-track { background: transparent; }
+@keyframes ridm-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ridm-fade-in { from { opacity: 0; } to { opacity: 1; } }

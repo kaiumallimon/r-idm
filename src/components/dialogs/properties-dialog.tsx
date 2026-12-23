@@ -1,27 +1,51 @@
 import { Button } from "@/components/base/buttons/button";
 import { Modal } from "@/components/base/modal/modal";
+import { DialogFooter } from "@/components/download/dialog-footer";
 import { algoLabel, checksumAlgoFor, destDirOf, fmt, type Download } from "@/lib/download";
 
-export function PropertiesDialog({ download, dir, segments, hashBusy, onClose, onCompute, onCopyHash }: {
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="shrink-0 text-ridm-muted">{label}</dt>
+      <dd className="min-w-0 text-right">{children}</dd>
+    </div>
+  );
+}
+
+export function PropertiesDialog({ download, dir, segments, hashBusy, onClose, onCompute, onCopyHash, onCopyLink }: {
   download: Download; dir: string; segments: number; hashBusy: boolean;
-  onClose: () => void; onCompute: () => void; onCopyHash: () => void;
+  onClose: () => void; onCompute: () => void; onCopyHash: () => void; onCopyLink: () => void;
 }) {
+  let source = download.url;
+  try { source = new URL(download.url).host; } catch { /* keep raw */ }
+  const status = download.status === "completed" && download.checksumStatus === "mismatch"
+    ? "Completed · checksum mismatch"
+    : download.status.charAt(0).toUpperCase() + download.status.slice(1);
   return (
     <Modal isOpen onOpenChange={(open) => { if (!open) onClose(); }} aria-label="Properties">
-      <h3 className="text-ridm-title mb-3 break-all">{download.filename}</h3>
+      <h3 className="text-ridm-title mb-3">Properties</h3>
+      <p className="mb-3 break-all text-item-title">{download.filename}</p>
       <dl className="space-y-2 text-ridm-body">
-        <div className="flex justify-between gap-4"><dt className="text-ridm-muted">Size</dt><dd>{fmt(download.size)}</dd></div>
-        <div className="flex justify-between gap-4"><dt className="text-ridm-muted">Status</dt><dd className="capitalize">{download.status}</dd></div>
-        <div className="flex justify-between gap-4"><dt className="text-ridm-muted">Segments</dt><dd>{download.segments.length || segments}</dd></div>
-        <div><dt className="text-ridm-muted mb-0.5">Save path</dt><dd className="break-all select-text">{destDirOf(download, dir)}/{download.filename}</dd></div>
-        <div><dt className="text-ridm-muted mb-0.5">URL</dt><dd className="break-all select-text">{download.url}</dd></div>
+        <Row label="Size">{fmt(download.size)}</Row>
+        <Row label="Status">{status}</Row>
+        <Row label="Path"><span className="break-all select-text">{destDirOf(download, dir)}</span></Row>
+        <Row label="Source">{source}</Row>
+        <Row label="Connections">{download.segments.length || segments}</Row>
         <div>
-          <dt className="text-ridm-muted mb-0.5">SHA-256</dt>
-          <dd className="break-all font-mono select-text">{download.checksumAlgo === "sha256" && download.checksum ? download.checksum : "Not computed yet"}</dd>
-          <div className="flex gap-2 mt-2">
-            <Button variant="secondary" disabled={hashBusy} onClick={onCompute}>{hashBusy ? "Computing..." : "Compute"}</Button>
+          <dt className="mb-0.5 text-ridm-muted">Link</dt>
+          <dd className="break-all select-text">{download.url}</dd>
+        </div>
+        <div>
+          <dt className="mb-0.5 text-ridm-muted">SHA-256</dt>
+          <dd className="break-all font-mono select-text">
+            {download.checksumAlgo === "sha256" && download.checksum ? download.checksum : "Not computed yet"}
+          </dd>
+          <div className="mt-2 flex gap-2">
+            <Button variant="secondary" disabled={hashBusy} onClick={onCompute}>
+              {hashBusy ? "Computing..." : "Compute"}
+            </Button>
             {download.checksumAlgo === "sha256" && download.checksum && (
-              <Button variant="secondary" onClick={onCopyHash}>Copy</Button>
+              <Button variant="secondary" onClick={onCopyHash}>Copy hash</Button>
             )}
           </div>
           {download.expectedChecksum && (
@@ -37,7 +61,11 @@ export function PropertiesDialog({ download, dir, segments, hashBusy, onClose, o
           )}
         </div>
       </dl>
-      <div className="flex justify-end mt-4"><Button variant="secondary" onClick={onClose}>Close</Button></div>
+      <div className="mt-4">
+        <DialogFooter cancelLabel="Close" onCancel={onClose}>
+          <Button variant="secondary" onClick={onCopyLink}>Copy link</Button>
+        </DialogFooter>
+      </div>
     </Modal>
   );
 }

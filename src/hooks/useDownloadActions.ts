@@ -40,6 +40,7 @@ interface UseDownloadActionsParams {
   verifyText: string;
   setVerifyBusy: Dispatch<SetStateAction<boolean>>;
   setVerifyResult: Dispatch<SetStateAction<VerifyResult | null>>;
+  showError: (msg: string) => void;
 }
 
 export function useDownloadActions({
@@ -47,7 +48,7 @@ export function useDownloadActions({
   dir, segments, maxConcurrent, setDuplicate,
   refreshing, setRefreshing, refreshUrl, setRefreshUrl, setRefreshError,
   setRefreshBusy, refreshRestart, setRefreshRestart,
-  verifyFor, verifyText, setVerifyBusy, setVerifyResult,
+  verifyFor, verifyText, setVerifyBusy, setVerifyResult, showError,
 }: UseDownloadActionsParams) {
   async function pause(d: Download) {
     if (startingRef.current.has(d.id)) {
@@ -163,7 +164,7 @@ export function useDownloadActions({
       setVerifyResult({ ok, actual, algo });
       setDownloads((prev) => prev.map((x) => x.id === verifyFor.id ? { ...x, expectedChecksum: expected, checksum: actual, checksumAlgo: algo, checksumStatus: ok ? "verified" as const : "mismatch" as const } : x));
     } catch (e) {
-      alert(friendlyError(e, "compute the checksum"));
+      showError(friendlyError(e, "compute the checksum"));
     } finally { setVerifyBusy(false); }
   }
 

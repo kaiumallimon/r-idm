@@ -23,7 +23,7 @@ interface SettingsModalProps {
   setClipDetect: Dispatch<SetStateAction<boolean>>;
   autostart: boolean | null;
   setAutostart: Dispatch<SetStateAction<boolean | null>>;
-  showNotice: (msg: string) => void;
+  showNotice: (msg: string, kind?: "info" | "error") => void;
   bridgeToken: string;
   setBridgeToken: Dispatch<SetStateAction<string>>;
   tokenCopied: boolean;
@@ -128,7 +128,7 @@ export function SettingsModal({
                               try {
                                 if (v) await enableAutostart(); else await disableAutostart();
                                 setAutostart(await isAutostartEnabled());
-                              } catch (e) { showNotice(`Could not ${v ? "enable" : "disable"} start on boot. ${String(e)}`); }
+                              } catch (e) { showNotice(`Could not ${v ? "enable" : "disable"} start on boot. ${String(e)}`, "error"); }
                             }}
                             className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${autostart ? "bg-[var(--ridm-accent)]" : "bg-zinc-300 dark:bg-zinc-700"}`}>
                             <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${autostart ? "left-[22px]" : "left-0.5"}`} />

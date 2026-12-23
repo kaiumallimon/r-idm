@@ -17,9 +17,11 @@ interface UseDownloadsParams {
   setUrl: Dispatch<SetStateAction<string>>;
   setExpectedChecksum: Dispatch<SetStateAction<string>>;
   setSchedTime: Dispatch<SetStateAction<string>>;
+  showNotice: (msg: string) => void;
+  showError: (msg: string) => void;
 }
 
-export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, setUrl, setExpectedChecksum, setSchedTime }: UseDownloadsParams) {
+export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, setUrl, setExpectedChecksum, setSchedTime, showNotice, showError }: UseDownloadsParams) {
   const [downloads, setDownloads] = useState<Download[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("ridm-downloads") ?? "[]") as Download[];
@@ -95,12 +97,17 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
                     title = ok ? "Download complete, checksum verified" : "Checksum mismatch";
                     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, checksum: actual, checksumAlgo: algo, checksumStatus: ok ? "verified" as const : "mismatch" as const } : x));
                   }
-                } catch (e) { alert(friendlyError(e, "finish the download")); }
+                } catch (e) { showError(friendlyError(e, "finish the download")); }
+                if (title === "Checksum mismatch") showError(`Completed · checksum mismatch · ${d.filename}`);
+                else showNotice(`Completed · ${d.filename}`);
                 try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title, body: d.filename }); } catch { /* notifications optional */ }
               })();
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now(), cookie: undefined };
             }
-            if (status === "failed") return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
+            if (status === "failed") {
+              if (d.status !== "failed") showError(`Failed · ${d.filename}${error ? ` · ${error}` : ""}`);
+              return { ...d, status: "failed", error: error ?? "failed", speed: 0 };
+            }
             if (status === "paused") return { ...d, status: "paused", speed: 0 };
             const now = Date.now();
             const dt = (now - d.lastTick) / 1000;

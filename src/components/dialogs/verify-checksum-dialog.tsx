@@ -1,6 +1,7 @@
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { Modal } from "@/components/base/modal/modal";
+import { DialogFooter } from "@/components/download/dialog-footer";
 import { algoLabel, checksumAlgoFor, type Download } from "@/lib/download";
 
 export interface VerifyResult { ok: boolean; algo: string; actual: string }
@@ -15,6 +16,7 @@ export function VerifyChecksumDialog({ download, text, onText, result, busy, onC
       <p className="text-ridm-body text-ridm-muted mb-3 break-all">
         Paste the expected hash for <span className="font-medium text-ridm-text">{download.filename}</span>. MD5, SHA-1 and SHA-256 are detected by length.
       </p>
+      <span className="mb-1 block text-ridm-body text-ridm-muted">Expected hash</span>
       <Input value={text} onChange={onText} autoFocus aria-label="Expected hash" placeholder="Expected hash" spellCheck="false"
         inputClassName="font-mono"
         onKeyDown={(e) => { if (e.key === "Enter" && checksumAlgoFor(text) && !busy) onVerify(); }} />
@@ -28,9 +30,10 @@ export function VerifyChecksumDialog({ download, text, onText, result, busy, onC
           <p className="break-all font-mono select-text"><span className="font-sans font-medium">Actual:</span> {result.actual}</p>
         </div>
       )}
-      <div className="flex justify-end gap-2 mt-4">
-        <Button variant="secondary" onClick={onClose}>Close</Button>
-        <Button onClick={onVerify} disabled={!checksumAlgoFor(text) || busy}>{busy ? "Computing..." : "Verify"}</Button>
+      <div className="mt-4">
+        <DialogFooter cancelLabel="Close" onCancel={onClose}>
+          <Button onClick={onVerify} disabled={!checksumAlgoFor(text) || busy}>{busy ? "Computing..." : "Verify"}</Button>
+        </DialogFooter>
       </div>
     </Modal>
   );

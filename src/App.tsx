@@ -23,6 +23,8 @@ import { useSettings } from "@/hooks/useSettings";
 import { useDownloads, type StartDownload } from "@/hooks/useDownloads";
 import { useDownloadActions, type RefreshRestart, type VerifyResult } from "@/hooks/useDownloadActions";
 import { useLinkIntake } from "@/hooks/useLinkIntake";
+import { useToasts } from "@/hooks/useToasts";
+import { ToastViewport } from "@/components/toasts";
 import { RiSettings3Line } from "@remixicon/react";
 
 export default function App() {
@@ -35,7 +37,6 @@ export default function App() {
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
   const [propsHashBusy, setPropsHashBusy] = useState(false);
-  const [notice, setNotice] = useState("");
   const [newOpen, setNewOpen] = useState(false);
   const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
@@ -67,10 +68,11 @@ export default function App() {
   // Capture auto-start goes through this ref; useDownloadActions assigns
   // the real start() to it on every render, as the old in-App code did.
   const startRef = useRef<StartDownload>(async () => {});
+  const { toasts, showNotice, showError, dismissToast } = useToasts();
   const {
     downloads, setDownloads, dir, setDir, downloadsRef,
     startingRef, pauseIntentRef, addDownload, addUrls,
-  } = useDownloads({ startRef, url, scheduleWhen, expectedChecksum, setUrl, setExpectedChecksum, setSchedTime });
+  } = useDownloads({ startRef, url, scheduleWhen, expectedChecksum, setUrl, setExpectedChecksum, setSchedTime, showNotice, showError });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); setNewOpen(true); }
@@ -94,13 +96,9 @@ export default function App() {
       dir, segments, maxConcurrent, setDuplicate,
       refreshing, setRefreshing, refreshUrl, setRefreshUrl, setRefreshError,
       setRefreshBusy, refreshRestart, setRefreshRestart,
-      verifyFor, verifyText, setVerifyBusy, setVerifyResult,
+      verifyFor, verifyText, setVerifyBusy, setVerifyResult, showError,
     });
 
-  function showNotice(msg: string) {
-    setNotice(msg);
-    setTimeout(() => setNotice(""), 6000);
-  }
 
   const { clipPrompt, dragOver, dismissClipPrompt } = useLinkIntake({
     clipDetect, downloadsRef, addUrls, showNotice, setBatchMode, setUrl, setNewOpen,
@@ -125,9 +123,9 @@ export default function App() {
       || (a.status === "completed" ? (b.completedAt ?? 0) - (a.completedAt ?? 0) : 0));
 
   const openFile = (d: Download) =>
-    openPath(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the file")));
+    openPath(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => showError(friendlyError(e, "open the file")));
   const openFolder = (d: Download) =>
-    revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")));
+    revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => showError(friendlyError(e, "open the folder")));
   const onPrimary = (d: Download) => {
     if (d.status === "completed") openFile(d);
     else if (d.status === "failed") { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); setRefreshRestart(null); }
@@ -255,9 +253,7 @@ export default function App() {
         <ClipboardPrompt url={clipPrompt} onDismiss={dismissClipPrompt}
           onAdd={async () => { const u = clipPrompt; dismissClipPrompt(); const { added } = await addUrls([u]); if (added) showNotice("Download added from clipboard."); }} />
       )}
-      {notice && !clipPrompt && (
-        <div role="status" className="fixed bottom-5 right-5 z-50 max-w-[360px] rounded-[18px] bg-ridm-panel text-ridm-panel-text px-[18px] py-3.5 text-ridm-body animate-[ridm-in_.25s_ease]">{notice}</div>
-      )}
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       {renaming && (
         <RenameDialog text={renameText} onText={setRenameText} onClose={() => setRenaming(null)}
           onRename={async () => {
@@ -267,7 +263,7 @@ export default function App() {
               await invoke("rename_file", { from: `${destDirOf(renaming, dir)}/${renaming.filename}`, to: `${renaming.saveDir ?? categoryDir(dir, name)}/${name}` });
               setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
               setRenaming(null);
-            } catch (e) { alert(friendlyError(e, "rename the file")); }
+            } catch (e) { showError(friendlyError(e, "rename the file")); }
           }} />
       )}
       {refreshing && (
@@ -280,13 +276,14 @@ export default function App() {
         <PropertiesDialog download={propsFor} dir={dir} segments={segments} hashBusy={propsHashBusy}
           onClose={() => setPropsFor(null)}
           onCopyHash={() => navigator.clipboard.writeText(propsFor.checksum!)}
+          onCopyLink={() => { navigator.clipboard.writeText(propsFor.url); showNotice("Link copied."); }}
           onCompute={async () => {
             setPropsHashBusy(true);
             try {
               const hash = await invoke<string>("checksum_file", { path: `${destDirOf(propsFor, dir)}/${propsFor.filename}`, algo: "sha256" });
               setDownloads((prev) => prev.map((x) => x.id === propsFor.id ? { ...x, checksum: hash, checksumAlgo: "sha256" } : x));
               setPropsFor({ ...propsFor, checksum: hash, checksumAlgo: "sha256" });
-            } catch (e) { alert(friendlyError(e, "compute the checksum")); }
+            } catch (e) { showError(friendlyError(e, "compute the checksum")); }
             finally { setPropsHashBusy(false); }
           }} />
       )}
