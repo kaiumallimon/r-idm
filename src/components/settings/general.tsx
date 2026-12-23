@@ -141,8 +141,8 @@ export function GeneralSettings({
 
       <section className="rounded-[24px] bg-ridm-surface p-5">
         <div className="flex items-center gap-3">
-          <img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" />
-          <img src="/r-idm-relay-dark.svg" alt="R-IDM" className="hidden size-9 rounded-[10px] dark:block" />
+          <img src="/r-idm-glossy-transparent-light-bg.svg" alt="R-IDM" className="size-9 object-contain dark:hidden" />
+          <img src="/r-idm-glossy-transparent.svg" alt="R-IDM" className="hidden size-9 object-contain dark:block" />
           <div>
             <h2 className="text-ridm-title">About R-IDM</h2>
             {version && <p className="text-ridm-body text-ridm-muted">Version {version}</p>}

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/r-idm-relay-dark.svg" width="128" alt="R-IDM logo">
+  <img src="public/r-idm-glossy-transparent-light-bg.svg" width="128" alt="R-IDM logo">
 </p>
 
 <h1 align="center">R-IDM</h1>
