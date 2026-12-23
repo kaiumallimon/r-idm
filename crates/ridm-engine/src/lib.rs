@@ -64,17 +64,43 @@ pub async fn probe_with(url: &str, headers: &Headers) -> Result<Probe, Box<dyn s
                 .get(reqwest::header::CONTENT_LENGTH)
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.parse::<u64>().ok());
-            let supports_range = headers
+            let mut supports_range = headers
                 .get(reqwest::header::ACCEPT_RANGES)
                 .and_then(|v| v.to_str().ok())
                 .map(|v| v.eq_ignore_ascii_case("bytes"))
                 .unwrap_or(false);
+            let mut size = size;
+            let mut final_url = resp.url().to_string();
+            if !supports_range {
+                // Many servers support Range but omit Accept-Ranges on
+                // HEAD; that used to force a single connection. Confirm
+                // with a 1-byte Range GET before giving up on segments.
+                if let Ok(confirm) = client
+                    .get(url)
+                    .header(reqwest::header::RANGE, "bytes=0-0")
+                    .send()
+                    .await
+                {
+                    if confirm.status() == reqwest::StatusCode::PARTIAL_CONTENT {
+                        supports_range = true;
+                        final_url = confirm.url().to_string();
+                        if size.is_none() {
+                            size = confirm
+                                .headers()
+                                .get(reqwest::header::CONTENT_RANGE)
+                                .and_then(|v| v.to_str().ok())
+                                .and_then(|v| v.rsplit('/').next())
+                                .and_then(|v| v.parse::<u64>().ok());
+                        }
+                    }
+                }
+            }
             return Ok(Probe {
-                filename: filename_from(&headers, resp.url().as_str()),
+                filename: filename_from(&headers, &final_url),
                 size,
                 supports_range,
                 content_type: header_str(&headers, reqwest::header::CONTENT_TYPE),
-                final_url: resp.url().to_string(),
+                final_url,
                 etag: header_str(&headers, reqwest::header::ETAG),
                 last_modified: header_str(&headers, reqwest::header::LAST_MODIFIED),
             });
@@ -117,6 +143,37 @@ fn header_str(
     name: reqwest::header::HeaderName,
 ) -> Option<String> {
     headers.get(name).and_then(|v| v.to_str().ok()).map(|s| s.to_string())
+}
+
+/// Parse `Content-Range: bytes start-end/total` (total may be `*`).
+fn parse_content_range(value: &str) -> Option<(u64, u64, Option<u64>)> {
+    let rest = value.trim().strip_prefix("bytes ")?;
+    let (range, total) = rest.split_once('/')?;
+    let (start, end) = range.split_once('-')?;
+    Some((
+        start.trim().parse().ok()?,
+        end.trim().parse().ok()?,
+        total.trim().parse().ok(),
+    ))
+}
+
+/// A 206 whose Content-Range does not match the requested piece must
+/// never be written at the piece offset: that silently corrupts the
+/// file. Missing header is tolerated (some servers omit it on 206).
+fn validate_content_range(
+    headers: &reqwest::header::HeaderMap,
+    start: u64,
+    end: u64,
+    total: u64,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(value) = header_str(headers, reqwest::header::CONTENT_RANGE) {
+        match parse_content_range(&value) {
+            Some((s, e, t)) if s == start && e == end && t.map(|t| t == total).unwrap_or(true) => Ok(()),
+            _ => Err(format!("server returned wrong Content-Range: {value}").into()),
+        }
+    } else {
+        Ok(())
+    }
 }
 
 
@@ -340,6 +397,7 @@ where
                     "server ignored Range request".into(),
                 );
             }
+            validate_content_range(resp.headers(), start, end, total)?;
             let mut stream = resp.bytes_stream();
             let mut buffer: Vec<u8> = Vec::with_capacity(WRITE_BUFFER);
             let mut offset = start;
@@ -594,6 +652,9 @@ where
     }
     let client = client_with(&headers, 15)?;
 
+    // Piece requests go to the resolved final URL: avoids a redirect
+    // round-trip per piece. Resume state still records the original.
+    let download_url = if info.final_url.starts_with("http") { info.final_url.clone() } else { url.to_string() };
     let writer = PositionalWriter::open(dest)?;
     let state_writer = {
         let pieces = pieces.clone();
@@ -637,7 +698,7 @@ where
     };
     let mut set = tokio::task::JoinSet::new();
     for worker in 0..workers {
-        let url = url.to_string();
+        let url = download_url.clone();
         let writer = writer.clone();
         let client = client.clone();
         let queue = queue.clone();
@@ -673,6 +734,7 @@ where
                         if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                             return Err("server ignored Range request".into());
                         }
+                        validate_content_range(resp.headers(), start, end, total)?;
                         let mut stream = resp.bytes_stream();
                         let mut got = 0u64;
                         let mut buffer: Vec<u8> = Vec::with_capacity(WRITE_BUFFER);
@@ -949,6 +1011,77 @@ mod tests {
         let _ = std::fs::remove_file(&dest);
     }
 
+
+
+    /// Range-capable server whose HEAD omits Accept-Ranges.
+    async fn serve_range_no_accept_ranges(total: u64, ignore_range: bool, wrong_range: bool) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if req.starts_with("HEAD") {
+                        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n");
+                        let _ = sock.write_all(head.as_bytes()).await;
+                        return;
+                    }
+                    if ignore_range {
+                        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nConnection: close\r\n\r\n");
+                        let _ = sock.write_all(head.as_bytes()).await;
+                        let _ = sock.write_all(&vec![3u8; total as usize]).await;
+                        return;
+                    }
+                    let range = req.lines().find(|l| l.to_lowercase().starts_with("range:")).unwrap_or("").to_string();
+                    let (start, end) = range.trim_start_matches(|c: char| !c.is_ascii_digit())
+                        .split_once('-').map(|(a, b)| (a.parse::<u64>().unwrap_or(0), b.trim().parse::<u64>().unwrap_or(total - 1)))
+                        .unwrap_or((0, total - 1));
+                    let (cs, ce) = if wrong_range { (0, end) } else { (start, end) };
+                    let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {cs}-{ce}/{total}\r\nConnection: close\r\n\r\n", end - start + 1);
+                    let _ = sock.write_all(head.as_bytes()).await;
+                    let body: Vec<u8> = (start..=end).map(|i| (i % 251) as u8).collect();
+                    let _ = sock.write_all(&body).await;
+                });
+            }
+        });
+        format!("http://{addr}/file.bin")
+    }
+
+    #[tokio::test]
+    async fn probe_confirms_range_without_accept_ranges() {
+        let url = serve_range_no_accept_ranges(2 * 1024 * 1024, false, false).await;
+        let probe = super::probe(&url).await.unwrap();
+        assert!(probe.supports_range, "bytes=0-0 confirm should detect Range");
+        assert_eq!(probe.size, Some(2 * 1024 * 1024));
+    }
+
+    #[tokio::test]
+    async fn server_ignoring_range_falls_back_or_errors_cleanly() {
+        // Probe sees no Range support -> single connection, correct file.
+        let total = 1024 * 1024u64;
+        let url = serve_range_no_accept_ranges(total, true, false).await;
+        let probe = super::probe(&url).await.unwrap();
+        assert!(!probe.supports_range);
+        let dir = std::env::temp_dir().join(format!("ridm-norange-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("file.bin");
+        let bytes = super::download_resumable(&url, &dest, 4, |_| {}).await.unwrap();
+        assert_eq!(bytes, total);
+        assert_eq!(std::fs::metadata(&dest).unwrap().len(), total);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn content_range_parsing() {
+        assert_eq!(super::parse_content_range("bytes 10-19/100"), Some((10, 19, Some(100))));
+        assert_eq!(super::parse_content_range("bytes 0-0/*"), Some((0, 0, None)));
+        assert_eq!(super::parse_content_range("nonsense"), None);
+    }
 
     #[tokio::test]
     async fn pause_during_stall_returns_promptly() {
