@@ -32,6 +32,7 @@ interface Download {
   completedAt?: number;
   segments: [number, number][];
   tempOverwrite?: boolean;
+  saveDir?: string;
   cookie?: string;
   speedHistory?: number[];
   lastTick: number;
@@ -178,6 +179,10 @@ function FileIcon({ filename, completed }: { filename: string; completed: boolea
   );
 }
 
+function destDirOf(d: Download, base: string): string {
+  return d.saveDir ?? categoryDir(base, d.filename);
+}
+
 export default function App() {
   const [url, setUrl] = useState("");
   const [newOpen, setNewOpen] = useState(false);
@@ -279,7 +284,7 @@ export default function App() {
             if (d.id !== id) return d;
             if (status === "completed") {
               if (d.tempOverwrite) {
-                invoke("replace_file", { from: `${categoryDir(dirRef.current, d.filename)}/${d.filename}.ridm-part`, to: `${categoryDir(dirRef.current, d.filename)}/${d.filename}` }).catch((e) => alert(friendlyError(e, "finish replacing the file")));
+                invoke("replace_file", { from: `${destDirOf(d, dirRef.current)}/${d.filename}.ridm-part`, to: `${destDirOf(d, dirRef.current)}/${d.filename}` }).catch((e) => alert(friendlyError(e, "finish replacing the file")));
               }
               void (async () => { try { let ok = await isPermissionGranted(); if (!ok) ok = (await requestPermission()) === "granted"; if (ok) sendNotification({ title: "Download complete", body: d.filename }); } catch { /* notifications optional */ } })();
               return { ...d, status: "completed", downloaded: d.size ?? d.downloaded, speed: 0, tempOverwrite: false, completedAt: Date.now(), cookie: undefined };
@@ -306,8 +311,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string; scheduledAt?: number }>("capture-confirmed", (event) => {
-      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
+    const unlisten = listen<{ url: string; filename: string; size: number | null; supportsRange: boolean; cookie?: string; scheduledAt?: number; folder?: string }>("capture-confirmed", (event) => {
+      const d: Download = { id: crypto.randomUUID(), url: event.payload.url, filename: event.payload.filename, size: event.payload.size, supportsRange: event.payload.supportsRange, cookie: event.payload.cookie, saveDir: event.payload.folder, downloaded: 0, status: event.payload.scheduledAt ? "scheduled" : "ready", scheduledAt: event.payload.scheduledAt, speed: 0, segments: [], lastTick: Date.now(), lastBytes: 0 };
       setDownloads((prev) => [d, ...prev]);
       if (!event.payload.scheduledAt) setTimeout(() => startRef.current(d), 50);
     });
@@ -345,7 +350,7 @@ export default function App() {
       // original file must never be touched. delete_download also removes
       // the matching resume state for whichever name it is given.
       const destName = d.tempOverwrite && d.status !== "completed" ? `${d.filename}.ridm-part` : d.filename;
-      await invoke("delete_download", { dest: `${categoryDir(dir, d.filename)}/${destName}` });
+      await invoke("delete_download", { dest: `${destDirOf(d, dir)}/${destName}` });
     }
     setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
@@ -361,7 +366,7 @@ export default function App() {
       }
     }
     if (!force && d.status !== "paused") {
-      const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${categoryDir(dir, d.filename)}/${d.filename}` });
+      const check = await invoke<{ exists: boolean; resumable: boolean; size: number }>("check_file", { dest: `${destDirOf(d, dir)}/${d.filename}` });
       if (check.exists && !check.resumable) {
         setDuplicate(d);
         return;
@@ -375,7 +380,7 @@ export default function App() {
     setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, status: "downloading", lastTick: Date.now(), lastBytes: x.downloaded } : x));
     const destName = tempOverwrite || d.tempOverwrite ? `${d.filename}.ridm-part` : d.filename;
     if (tempOverwrite) setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, tempOverwrite: true } : x));
-    await invoke("start_download", { id: d.id, url: d.url, dest: `${categoryDir(dir, d.filename)}/${destName}`, segments, cookie: d.cookie });
+    await invoke("start_download", { id: d.id, url: d.url, dest: `${destDirOf(d, dir)}/${destName}`, segments, cookie: d.cookie });
   }
 
   useEffect(() => {
@@ -633,8 +638,8 @@ export default function App() {
             const cat = categoryOf(d.filename) ?? "Others";
             let host = "";
             try { host = new URL(d.url).hostname; } catch { /* ignore */ }
-            const openFolder = () => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")));
-            const openFile = () => openPath(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the file")));
+            const openFolder = () => revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")));
+            const openFile = () => openPath(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the file")));
             return (
               <div key={d.id} onClick={openFolder} title="Open folder"
                 className="group relative overflow-hidden bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex items-center gap-3 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 animate-[ridm-in_.25s_ease]">
@@ -659,7 +664,7 @@ export default function App() {
                     onOpenFolder={openFolder}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
-                    onCopyPath={() => navigator.clipboard.writeText(`${categoryDir(dir, d.filename)}/${d.filename}`)}
+                    onCopyPath={() => navigator.clipboard.writeText(`${destDirOf(d, dir)}/${d.filename}`)}
                     onRename={() => { setRenaming(d); setRenameText(d.filename); }}
                     onRedownload={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, downloaded: 0, segments: [], status: "queued" as Status } : x)); }}
                     onProperties={() => setPropsFor(d)} />
@@ -685,10 +690,10 @@ export default function App() {
                   </div>
                   {d.status !== "paused" && <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>}
                   <RowMenu showFolder={false}
-                    onOpenFolder={() => revealItemInDir(`${categoryDir(dir, d.filename)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))}
+                    onOpenFolder={() => revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
-                    onCopyPath={() => navigator.clipboard.writeText(`${categoryDir(dir, d.filename)}/${d.filename}`)}
+                    onCopyPath={() => navigator.clipboard.writeText(`${destDirOf(d, dir)}/${d.filename}`)}
                     onRename={() => { setRenaming(d); setRenameText(d.filename); }}
                     onRedownload={() => { setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, downloaded: 0, segments: [], status: "queued" as Status } : x)); }}
                     onProperties={() => setPropsFor(d)} />
@@ -740,7 +745,7 @@ export default function App() {
                 const name = renameText.trim();
                 if (!name || name === renaming.filename) { setRenaming(null); return; }
                 try {
-                  await invoke("rename_file", { from: `${categoryDir(dir, renaming.filename)}/${renaming.filename}`, to: `${categoryDir(dir, name)}/${name}` });
+                  await invoke("rename_file", { from: `${destDirOf(renaming, dir)}/${renaming.filename}`, to: `${renaming.saveDir ?? categoryDir(dir, name)}/${name}` });
                   setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
                   setRenaming(null);
                 } catch (e) { alert(friendlyError(e, "rename the file")); }
@@ -757,7 +762,7 @@ export default function App() {
               <div className="flex justify-between gap-4"><dt className="text-zinc-500">Size</dt><dd>{fmt(propsFor.size)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-zinc-500">Status</dt><dd className="capitalize">{propsFor.status}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-zinc-500">Segments</dt><dd>{propsFor.segments.length || segments}</dd></div>
-              <div><dt className="text-zinc-500 mb-0.5">Save path</dt><dd className="break-all text-xs">{categoryDir(dir, propsFor.filename)}/{propsFor.filename}</dd></div>
+              <div><dt className="text-zinc-500 mb-0.5">Save path</dt><dd className="break-all text-xs">{destDirOf(propsFor, dir)}/{propsFor.filename}</dd></div>
               <div><dt className="text-zinc-500 mb-0.5">URL</dt><dd className="break-all text-xs">{propsFor.url}</dd></div>
             </dl>
             <div className="flex justify-end mt-4"><Button variant="secondary" onClick={() => setPropsFor(null)}>Close</Button></div>
@@ -784,7 +789,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 w-full max-w-md shadow-xl">
             <h3 className="text-base font-semibold mb-1">File already exists</h3>
-            <p className="text-sm text-zinc-500 break-all mb-5">{duplicate.filename} already exists in {dir}. What do you want to do?</p>
+            <p className="text-sm text-zinc-500 break-all mb-5">{duplicate.filename} already exists in {destDirOf(duplicate, dir)}. What do you want to do?</p>
             <div className="flex flex-col gap-2">
               <Button onClick={() => { const d = duplicate; setDuplicate(null); start(d, true, true); }}>Overwrite safely</Button>
               <Button variant="secondary" onClick={() => {
