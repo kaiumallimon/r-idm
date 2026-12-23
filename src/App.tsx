@@ -11,6 +11,7 @@ import { DeleteDialog } from "@/components/dialogs/delete-dialog";
 import { DuplicateDialog } from "@/components/dialogs/duplicate-dialog";
 import { ClipboardPrompt } from "@/components/dialogs/clipboard-prompt";
 import { SettingsView, type SettingsPage } from "@/components/settings/settings-view";
+import { StorageView } from "@/components/storage/storage-view";
 import { AddDownloadModal } from "@/components/add-download-modal";
 import { CommandBar } from "@/components/main/command-bar";
 import { FilterPills } from "@/components/main/filter-pills";
@@ -25,7 +26,7 @@ import { useDownloadActions, type RefreshRestart, type VerifyResult } from "@/ho
 import { useLinkIntake } from "@/hooks/useLinkIntake";
 import { useToasts } from "@/hooks/useToasts";
 import { ToastViewport } from "@/components/toasts";
-import { RiSettings3Line } from "@remixicon/react";
+import { RiHardDriveLine, RiSettings3Line } from "@remixicon/react";
 
 export default function App() {
   const [url, setUrl] = useState("");
@@ -56,6 +57,7 @@ export default function App() {
   const [category, setCategory] = useState("All");
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("General");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<Download | null>(null);
   const [deleting, setDeleting] = useState<Download | null>(null);
   const [renaming, setRenaming] = useState<Download | null>(null);
@@ -175,10 +177,11 @@ export default function App() {
       const editing = !!target?.closest("input, textarea, select, [contenteditable='true']");
       if (e.key === "Escape") {
         if (menu) { setMenu(null); return; }
+        if (storageOpen) { setStorageOpen(false); return; }
         if (settingsOpen) { setSettingsOpen(false); return; }
         return;
       }
-      if (editing || settingsOpen || menu || newOpen || deleting || renaming || refreshing || propsFor || verifyFor || duplicate) return;
+      if (editing || settingsOpen || storageOpen || menu || newOpen || deleting || renaming || refreshing || propsFor || verifyFor || duplicate) return;
       const index = rendered.findIndex((d) => d.id === selectedId);
       const current = index >= 0 ? rendered[index] : rendered[0];
       const focusDownload = (d: Download) => {
@@ -236,6 +239,13 @@ export default function App() {
           accent={accent} setAccent={setAccent}
           dir={dir} setDir={setDir}
         />
+      ) : storageOpen ? (
+        <StorageView
+          downloads={downloads}
+          baseDir={dir}
+          onDone={() => setStorageOpen(false)}
+          onCategory={(c) => { setCategory(c); setShowAll(false); setStorageOpen(false); }}
+        />
       ) : (
       <CommandBar
         value={query}
@@ -247,6 +257,9 @@ export default function App() {
           if (/^https?:\/\/\S+$/i.test(text)) { setUrl(text); setBatchMode(false); setQuery(""); }
           setNewOpen(true);
         }}
+        storageTrigger={(
+          <Button variant="secondary-on-ground" leadingIcon={RiHardDriveLine} onClick={() => setStorageOpen(true)}>Storage</Button>
+        )}
         settingsTrigger={(
           <Button variant="secondary-on-ground" leadingIcon={RiSettings3Line} onClick={() => setSettingsOpen(true)}>Settings</Button>
         )}
@@ -264,7 +277,7 @@ export default function App() {
         scheduleWhen={scheduleWhen}
         addDownload={addDownload} addUrls={addUrls} showNotice={showNotice}
       />
-      {!settingsOpen && (
+      {!settingsOpen && !storageOpen && (
       <main className="flex flex-col gap-4 px-5 pb-5">
         {downloads.length === 0 ? (
           <EmptyState onAdd={() => setNewOpen(true)} />

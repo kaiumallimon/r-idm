@@ -8,12 +8,13 @@ export interface CommandBarProps {
   onValue: (value: string) => void;
   onSubmitUrl: (url: string) => void;
   onAdd: () => void;
+  storageTrigger: ReactNode;
   settingsTrigger: ReactNode;
   inputRef: Ref<HTMLInputElement>;
 }
 
 /** design.md s6: title, 48px pill input (radius 24), Add, Settings; gap 10. */
-export function CommandBar({ value, onValue, onSubmitUrl, onAdd, settingsTrigger, inputRef }: CommandBarProps) {
+export function CommandBar({ value, onValue, onSubmitUrl, onAdd, storageTrigger, settingsTrigger, inputRef }: CommandBarProps) {
   const headerRef = useRef<HTMLElement>(null);
   const fadeRef = useRef<HTMLDivElement>(null);
 
@@ -72,6 +73,7 @@ export function CommandBar({ value, onValue, onSubmitUrl, onAdd, settingsTrigger
       <Button variant="primary" leadingIcon={RiAddLine} onClick={onAdd} title="Add download (Ctrl+N)">
         Add download
       </Button>
+      {storageTrigger}
       {settingsTrigger}
       </div>
     </header>
