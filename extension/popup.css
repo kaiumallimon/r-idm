@@ -23,6 +23,7 @@
   --ridm-panel-muted: #aab0c4;
   --ridm-panel-control: #2b2f42;
   --ridm-live: #d4ff4f;
+  --ridm-on-live: #12141c;
   --ridm-accent: #2f46f5;
   --ridm-accent-text: #2f46f5;
   --ridm-danger-soft: #ffe0e4;
@@ -111,7 +112,7 @@ button:focus-visible, input:focus-visible {
 .primary {
   width: 100%;
   background: var(--ridm-live);
-  color: var(--ridm-text);
+  color: var(--ridm-on-live);
 }
 .change {
   align-self: flex-start;
