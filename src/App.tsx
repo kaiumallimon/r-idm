@@ -351,7 +351,13 @@ export default function App() {
 
   async function remove(d: Download, deleteFile: boolean) {
     if (d.status === "downloading") await invoke("pause_download", { id: d.id });
-    if (deleteFile) await invoke("delete_download", { dest: `${categoryDir(dir, d.filename)}/${d.filename}` });
+    if (deleteFile) {
+      // Unfinished safe-overwrite: the partial lives in .ridm-part and the
+      // original file must never be touched. delete_download also removes
+      // the matching resume state for whichever name it is given.
+      const destName = d.tempOverwrite && d.status !== "completed" ? `${d.filename}.ridm-part` : d.filename;
+      await invoke("delete_download", { dest: `${categoryDir(dir, d.filename)}/${destName}` });
+    }
     setDownloads((prev) => prev.filter((x) => x.id !== d.id));
   }
 
@@ -746,7 +752,7 @@ export default function App() {
                 const name = renameText.trim();
                 if (!name || name === renaming.filename) { setRenaming(null); return; }
                 try {
-                  await invoke("replace_file", { from: `${categoryDir(dir, renaming.filename)}/${renaming.filename}`, to: `${categoryDir(dir, name)}/${name}` });
+                  await invoke("rename_file", { from: `${categoryDir(dir, renaming.filename)}/${renaming.filename}`, to: `${categoryDir(dir, name)}/${name}` });
                   setDownloads((prev) => prev.map((x) => x.id === renaming.id ? { ...x, filename: name } : x));
                   setRenaming(null);
                 } catch (e) { alert(friendlyError(e, "rename the file")); }

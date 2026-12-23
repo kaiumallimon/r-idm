@@ -244,6 +244,47 @@ fn replace_file(from: String, to: String) -> Result<(), String> {
     std::fs::rename(&from, &to).map_err(|e| e.to_string())
 }
 
+/// Rename without ever overwriting: fails if the destination exists.
+/// Used by the UI rename flow; safe-overwrite completion keeps replace_file.
+fn rename_no_overwrite(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    if from == to {
+        return Ok(());
+    }
+    if let (Ok(a), Ok(b)) = (from.canonicalize(), to.canonicalize()) {
+        if a == b {
+            return Ok(());
+        }
+    }
+    if to.symlink_metadata().is_ok() {
+        return Err("A file with that name already exists".to_string());
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    // hard_link fails atomically if the destination appeared in the meantime,
+    // so a race cannot turn this into a silent overwrite on the same volume.
+    match std::fs::hard_link(from, to) {
+        Ok(()) => std::fs::remove_file(from).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err("A file with that name already exists".to_string())
+        }
+        Err(_) => {
+            // Cross-volume or filesystem without hard links: re-check, then rename.
+            if to.symlink_metadata().is_ok() {
+                return Err("A file with that name already exists".to_string());
+            }
+            std::fs::rename(from, to).map_err(|e| e.to_string())
+        }
+    }
+}
+
+#[tauri::command]
+fn rename_file(from: String, to: String) -> Result<(), String> {
+    let from = safe_dest(&from).ok_or("Invalid download path")?;
+    let to = safe_dest(&to).ok_or("Invalid download path")?;
+    rename_no_overwrite(&from, &to)
+}
+
 
 
 fn urlencoding(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
@@ -399,6 +440,7 @@ pub fn run() {
             delete_download,
             check_file,
             replace_file,
+            rename_file,
             default_download_dir,
             get_bridge_token,
             regenerate_bridge_token
@@ -409,7 +451,32 @@ pub fn run() {
 
 #[cfg(test)]
 mod bridge_tests {
-    use super::{origin_allowed, token_matches};
+    use super::{origin_allowed, rename_no_overwrite, token_matches};
+
+    #[test]
+    fn rename_never_overwrites() {
+        let dir = std::env::temp_dir().join(format!("ridm-rename-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.txt");
+        let b = dir.join("b.txt");
+        std::fs::write(&a, b"aaa").unwrap();
+        std::fs::write(&b, b"bbb").unwrap();
+        // Existing destination: error, both files untouched.
+        let err = rename_no_overwrite(&a, &b).unwrap_err();
+        assert!(err.contains("already exists"), "{err}");
+        assert_eq!(std::fs::read(&a).unwrap(), b"aaa");
+        assert_eq!(std::fs::read(&b).unwrap(), b"bbb");
+        // Same name: no-op success.
+        rename_no_overwrite(&a, &a).unwrap();
+        assert_eq!(std::fs::read(&a).unwrap(), b"aaa");
+        // New category folder that does not exist yet: created.
+        let c = dir.join("Video").join("a.txt");
+        rename_no_overwrite(&a, &c).unwrap();
+        assert_eq!(std::fs::read(&c).unwrap(), b"aaa");
+        assert!(!a.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn origin_rules() {
