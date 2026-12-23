@@ -119,9 +119,15 @@ export function useDownloads({ startRef, url, scheduleWhen, expectedChecksum, se
             let speed = d.speed;
             let lastTick = d.lastTick;
             let lastBytes = d.lastBytes;
-            if (dt >= 0.5) {
-              const instant = (downloaded - d.lastBytes) / dt;
-              speed = speed === 0 ? instant : speed * 0.7 + instant * 0.3;
+            if (downloaded < d.lastBytes) {
+              // Resume can first report fewer bytes than the persisted
+              // count; reset the baseline instead of negative speed.
+              speed = 0;
+              lastTick = now;
+              lastBytes = downloaded;
+            } else if (dt >= 0.5) {
+              const instant = Math.max(0, (downloaded - d.lastBytes) / dt);
+              speed = Math.max(0, speed === 0 ? instant : speed * 0.7 + instant * 0.3);
               lastTick = now;
               lastBytes = downloaded;
             }
