@@ -11,15 +11,19 @@ label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 .pair input:focus{border-color:#10b981}
 .pair button{background:#10b981;color:#09090b;border:0;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer}
 #pairState{font-size:12px;margin-top:8px}
+#change{background:none;border:0;color:#a1a1aa;padding:0;margin-top:6px;font-size:12px;font-weight:400;text-decoration:underline;cursor:pointer}
+#change:hover{color:#fafafa}
+[hidden]{display:none !important}
 </style></head><body>
 <div class="head"><img src="icons/icon128.png" alt="R-IDM"><h1>R-IDM</h1></div>
 <p>Downloads are sent to the R-IDM app when it is running.</p>
 <label><input type="checkbox" id="capture"> Capture downloads</label>
 <div id="status">Checking app...</div>
 <div class="pair">
-<p>Pairing code: open R-IDM Settings, copy the code, paste it here.</p>
-<div class="row"><input id="token" type="text" placeholder="Paste pairing code" autocomplete="off"><button id="save">Save</button></div>
+<p id="pairHelp">Pairing code: open R-IDM Settings, copy the code, paste it here.</p>
+<div class="row" id="pairRow"><input id="token" type="password" placeholder="Paste pairing code" autocomplete="off" spellcheck="false"><button id="save">Save</button></div>
 <div id="pairState"></div>
+<button id="change" hidden>Change code</button>
 </div>
 <script src="popup.js"></script>
 </body></html>
