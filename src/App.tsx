@@ -34,6 +34,8 @@ interface Download {
   tempOverwrite?: boolean;
   saveDir?: string;
   cookie?: string;
+  etag?: string;
+  lastModified?: string;
   speedHistory?: number[];
   lastTick: number;
   lastBytes: number;
@@ -133,7 +135,7 @@ function SpeedGraph({ history, pct, status, speed, segments }: { history: number
   );
 }
 
-function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties }: { onOpenFolder: () => void; onOpenFile?: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void }) {
+function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, onCopyPath, onRename, onRedownload, onProperties, onRefreshLink }: { onOpenFolder: () => void; onOpenFile?: () => void; onDelete: () => void; showFolder: boolean; onCopyUrl: () => void; onCopyPath: () => void; onRename: () => void; onRedownload: () => void; onProperties: () => void; onRefreshLink?: () => void }) {
   const [open, setOpen] = useState(false);
   const item = (icon: React.ReactNode, label: string, fn: () => void, danger = false) => (
     <DropdownItem onSelect={() => { setOpen(false); fn(); }} className={`px-2 py-1.5 ${danger ? "text-red-500" : ""}`}>
@@ -152,6 +154,7 @@ function RowMenu({ onOpenFolder, onOpenFile, onDelete, showFolder, onCopyUrl, on
         {item(<RiLinksLine className="size-4 shrink-0" />, "Copy download URL", onCopyUrl)}
         {item(<RiFileCopyLine className="size-4 shrink-0" />, "Copy file path", onCopyPath)}
         {showFolder && item(<RiEditLine className="size-4 shrink-0" />, "Rename file", onRename)}
+        {onRefreshLink && item(<RiLinksLine className="size-4 shrink-0" />, "Refresh link", onRefreshLink)}
         {item(<RiRestartLine className="size-4 shrink-0" />, "Redownload", onRedownload)}
         {item(<RiInformationLine className="size-4 shrink-0" />, "Properties", onProperties)}
         {item(<RiDeleteBinLine className="size-4 shrink-0" />, "Delete", onDelete, true)}
@@ -254,6 +257,10 @@ export default function App() {
   const [renaming, setRenaming] = useState<Download | null>(null);
   const [renameText, setRenameText] = useState("");
   const [propsFor, setPropsFor] = useState<Download | null>(null);
+  const [refreshing, setRefreshing] = useState<Download | null>(null);
+  const [refreshUrl, setRefreshUrl] = useState("");
+  const [refreshError, setRefreshError] = useState("");
+  const [refreshBusy, setRefreshBusy] = useState(false);
   const [deleteSource, setDeleteSource] = useState(false);
   const accents: Record<string, string> = { Emerald: "#10b981", Blue: "#3b82f6", Violet: "#8b5cf6", Rose: "#f43f5e", Amber: "#f59e0b", Cyan: "#06b6d4" };
   const [accent, setAccent] = useState(() => localStorage.getItem("ridm-accent") ?? "Emerald");
@@ -332,8 +339,8 @@ export default function App() {
     setUrl("");
     setSchedTime("");
     try {
-      const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean }>("probe_url", { url: trimmed });
-      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, status: scheduled ? "scheduled" : "ready" } : d));
+      const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>("probe_url", { url: trimmed });
+      setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "ready" } : d));
     } catch (e) {
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: trimmed, status: "failed", error: String(e) } : d));
     }
@@ -341,6 +348,63 @@ export default function App() {
 
   async function pause(d: Download) {
     await invoke("pause_download", { id: d.id });
+  }
+
+  // Refresh an expired (signed) link: probe the fresh URL, verify it is
+  // the same file, point the resume state at it, then auto-resume via
+  // the queue so existing pieces are reused.
+  async function refreshLink() {
+    if (!refreshing) return;
+    const d = refreshing;
+    const newUrl = refreshUrl.trim();
+    if (!/^https?:\/\//i.test(newUrl)) { setRefreshError("Paste a valid http or https link."); return; }
+    setRefreshBusy(true);
+    setRefreshError("");
+    try {
+      const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>(
+        "probe_url", { url: newUrl, cookie: d.cookie });
+      if (d.size != null && probe.size != null && probe.size !== d.size) {
+        setRefreshError(`That link is a different file: ${fmt(probe.size)} instead of ${fmt(d.size)}. Nothing was changed.`);
+        return;
+      }
+      const normEtag = (e?: string | null) => e?.trim().replace(/^W\//, "");
+      if (d.etag && probe.etag && normEtag(d.etag) !== normEtag(probe.etag)) {
+        setRefreshError("That link points to a different version of the file (ETag mismatch). Nothing was changed.");
+        return;
+      }
+      if (d.downloaded > 0 && probe.size == null) {
+        setRefreshError("Could not verify the new link's file size, so resuming would be unsafe. Nothing was changed.");
+        return;
+      }
+      if (d.downloaded > 0 && !probe.supports_range) {
+        setRefreshError("That link does not support resume (no Range), so existing progress would be lost. Nothing was changed.");
+        return;
+      }
+      const destName = d.tempOverwrite && d.status !== "completed" ? `${d.filename}.ridm-part` : d.filename;
+      await invoke("refresh_resume_url", {
+        dest: `${destDirOf(d, dir)}/${destName}`,
+        newUrl,
+        etag: probe.etag,
+        lastModified: probe.last_modified,
+      });
+      setDownloads((prev) => prev.map((x) => x.id === d.id ? {
+        ...x,
+        url: newUrl,
+        size: probe.size ?? x.size,
+        supportsRange: probe.supports_range,
+        etag: probe.etag ?? x.etag,
+        lastModified: probe.last_modified ?? x.lastModified,
+        status: "queued" as Status,
+        error: undefined,
+        scheduledAt: undefined,
+      } : x));
+      setRefreshing(null);
+      setRefreshUrl("");
+    } catch (e) {
+      setRefreshError(`Could not check that link. ${String(e)}`);
+    } finally {
+      setRefreshBusy(false);
+    }
   }
 
   async function remove(d: Download, deleteFile: boolean) {
@@ -690,6 +754,7 @@ export default function App() {
                   </div>
                   {d.status !== "paused" && <Chip color={d.status === "failed" ? "rose" : d.status === "downloading" ? "cyan" : "neutral"}>{d.status}</Chip>}
                   <RowMenu showFolder={false}
+                    onRefreshLink={["paused", "failed", "ready", "scheduled"].includes(d.status) ? () => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); } : undefined}
                     onOpenFolder={() => revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")))}
                     onDelete={() => { setDeleting(d); setDeleteSource(false); }}
                     onCopyUrl={() => navigator.clipboard.writeText(d.url)}
@@ -725,6 +790,12 @@ export default function App() {
                     <RiPlayLine className="size-4" />{d.status === "paused" ? "Resume" : d.status === "failed" ? "Retry" : "Start download"}
                   </button>
                 )}
+                {(d.status === "paused" || d.status === "failed") && (
+                  <button onClick={() => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); }} title="Paste a fresh link for the same file and resume"
+                    className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5">
+                    <RiLinksLine className="size-4" />Refresh link
+                  </button>
+                )}
                 {d.status === "downloading" && (
                   <button onClick={() => pause(d)} className="bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-sm font-medium px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5"><RiPauseLine className="size-4" />Pause</button>
                 )}
@@ -750,6 +821,31 @@ export default function App() {
                   setRenaming(null);
                 } catch (e) { alert(friendlyError(e, "rename the file")); }
               }}>Rename</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {refreshing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => !refreshBusy && setRefreshing(null)}>
+          <div className="w-[460px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold mb-1">Refresh link</h3>
+            <p className="text-sm text-zinc-500 mb-3 break-all">
+              Paste a fresh link for <span className="font-medium text-zinc-700 dark:text-zinc-300">{refreshing.filename}</span>
+              {refreshing.size != null ? ` (${fmt(refreshing.size)})` : ""}. Download resumes from {fmt(refreshing.downloaded)} already downloaded.
+            </p>
+            <input value={refreshUrl} onChange={(e) => setRefreshUrl(e.target.value)} autoFocus
+              placeholder="https://..." spellCheck={false}
+              onKeyDown={(e) => { if (e.key === "Enter" && refreshUrl.trim() && !refreshBusy) refreshLink(); }}
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--ridm-accent)]" />
+            {refreshError && (
+              <div className="mt-3 flex items-center gap-2.5 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-xl px-3.5 py-2.5 text-xs">
+                <RiErrorWarningLine className="size-4 shrink-0" />
+                <span className="flex-1">{refreshError}</span>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 mt-4">
+              <Button variant="secondary" onClick={() => setRefreshing(null)}>Cancel</Button>
+              <Button onClick={refreshLink} disabled={!refreshUrl.trim() || refreshBusy}>{refreshBusy ? "Checking..." : "Refresh and resume"}</Button>
             </div>
           </div>
         </div>

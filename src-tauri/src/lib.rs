@@ -193,6 +193,20 @@ async fn start_download(
     Ok(())
 }
 
+/// Refresh an expired link: point the resume state for `dest` at a new
+/// URL for the same file so existing pieces are reused. Validation that
+/// the new URL is the same file (size/ETag) happens in the frontend
+/// after probing; here we only guard the path and URL scheme.
+#[tauri::command]
+fn refresh_resume_url(dest: String, new_url: String, etag: Option<String>, last_modified: Option<String>) -> Result<bool, String> {
+    if !(new_url.starts_with("http://") || new_url.starts_with("https://")) {
+        return Err("Only http and https links are supported".into());
+    }
+    let dest = safe_dest(&dest).ok_or("Invalid download path")?;
+    ridm_engine::refresh_resume_state(&dest, &new_url, etag.as_deref(), last_modified.as_deref())
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn set_speed_limit(kbps: u64) {
     ridm_engine::SPEED_LIMIT_BPS.store(kbps * 1024, Ordering::Relaxed);
@@ -447,7 +461,8 @@ pub fn run() {
             rename_file,
             default_download_dir,
             get_bridge_token,
-            regenerate_bridge_token
+            regenerate_bridge_token,
+            refresh_resume_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

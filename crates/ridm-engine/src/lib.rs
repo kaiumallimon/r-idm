@@ -365,6 +365,38 @@ fn validators_match(
     se.is_none() && sm.is_none() && ce.is_none() && cm.is_none()
 }
 
+/// Point an existing resume state at a fresh URL for the same file
+/// (signed links expire; the pieces on disk are still valid). Only the
+/// url and validators change; the piece bitmap is preserved. Returns
+/// false when there is no state file to update.
+pub fn refresh_resume_state(
+    dest: &Path,
+    new_url: &str,
+    etag: Option<&str>,
+    last_modified: Option<&str>,
+) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+    let state_dir = dest.parent().map(|p| p.join(".ridm")).unwrap_or_else(|| std::path::PathBuf::from(".ridm"));
+    let state_path = state_dir.join(format!(
+        "{}.ridm.json",
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("download")
+    ));
+    let Ok(text) = std::fs::read_to_string(&state_path) else {
+        return Ok(false);
+    };
+    let mut state: ResumeState = serde_json::from_str(&text)?;
+    state.url = new_url.to_string();
+    if etag.is_some() {
+        state.etag = etag.map(str::to_string);
+    }
+    if last_modified.is_some() {
+        state.last_modified = last_modified.map(str::to_string);
+    }
+    let tmp = state_path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string(&state)?)?;
+    std::fs::rename(&tmp, &state_path)?;
+    Ok(true)
+}
+
 pub static SPEED_LIMIT_BPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static LIMITER: std::sync::Mutex<Option<(std::time::Instant, u64)>> = std::sync::Mutex::new(None);
 pub async fn throttle(bytes: u64) {
@@ -632,7 +664,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{sanitize_filename, validators_match, ResumeState};
+    use super::{refresh_resume_state, sanitize_filename, validators_match, ResumeState};
 
     #[test]
     fn strips_unix_traversal() {
@@ -770,5 +802,33 @@ mod tests {
         assert_eq!(bytes, 128 * 1024);
         assert!(elapsed >= std::time::Duration::from_millis(900), "throttled, took {elapsed:?}");
         let _ = std::fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn refresh_updates_url_keeps_pieces() {
+        let dir = std::env::temp_dir().join(format!("ridm-refresh-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".ridm")).unwrap();
+        let dest = dir.join("file.bin");
+        std::fs::write(&dest, vec![0u8; 100]).unwrap();
+        let state = ResumeState {
+            url: "https://old.example/file?sig=expired".into(),
+            total: 100,
+            segments: 0,
+            done: vec![],
+            piece_size: 25,
+            pieces: vec![1, 1, 0, 0],
+            etag: Some("\"abc\"".into()),
+            last_modified: None,
+        };
+        std::fs::write(dir.join(".ridm/file.bin.ridm.json"), serde_json::to_string(&state).unwrap()).unwrap();
+        let updated = refresh_resume_state(&dest, "https://new.example/file?sig=fresh", Some("\"abc\""), None).unwrap();
+        assert!(updated);
+        let saved: ResumeState = serde_json::from_str(&std::fs::read_to_string(dir.join(".ridm/file.bin.ridm.json")).unwrap()).unwrap();
+        assert_eq!(saved.url, "https://new.example/file?sig=fresh");
+        assert_eq!(saved.pieces, vec![1, 1, 0, 0]);
+        assert_eq!(saved.total, 100);
+        assert!(!refresh_resume_state(&dir.join("missing.bin"), "https://x.example/f", None, None).unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
