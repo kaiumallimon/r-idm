@@ -10,6 +10,8 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { readText as readClipboardText } from "@tauri-apps/plugin-clipboard-manager";
+import { extractUrls, parseBatch, urlLabel } from "./urls";
 import { CATEGORY_EXTS, categoryDir, categoryOf } from "./categories";
 import { Button } from "@/components/base/buttons/button";
 import {
@@ -190,6 +192,12 @@ function destDirOf(d: Download, base: string): string {
 
 export default function App() {
   const [url, setUrl] = useState("");
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchText, setBatchText] = useState("");
+  const [clipDetect, setClipDetect] = useState(() => localStorage.getItem("ridm-clipboard-detect") !== "0");
+  const [clipPrompt, setClipPrompt] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [notice, setNotice] = useState("");
   const [newOpen, setNewOpen] = useState(false);
   const [schedDate, setSchedDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [schedTime, setSchedTime] = useState("");
@@ -347,6 +355,108 @@ export default function App() {
       setDownloads((prev) => prev.map((d) => d.id === id ? { ...d, filename: trimmed, status: "failed", error: String(e) } : d));
     }
   }
+
+  // Batch/clipboard/drop add: probe each, queue respecting max concurrent
+  // (the queue effect starts them), skip URLs already in the list.
+  async function addUrls(urls: string[], when = 0): Promise<{ added: number; skipped: number }> {
+    const existing = new Set(downloadsRef.current.map((d) => d.url));
+    const fresh = urls.filter((u) => !existing.has(u));
+    const scheduled = when > Date.now();
+    const entries: Download[] = fresh.map((u) => ({
+      id: crypto.randomUUID(), url: u, filename: "Probing...", size: null, supportsRange: false,
+      downloaded: 0, status: "probing" as Status, speed: 0, segments: [],
+      lastTick: Date.now(), lastBytes: 0, scheduledAt: scheduled ? when : undefined,
+    }));
+    if (entries.length) setDownloads((prev) => [...entries, ...prev]);
+    await Promise.all(entries.map(async (entry) => {
+      try {
+        const probe = await invoke<{ filename: string; size: number | null; supports_range: boolean; etag: string | null; last_modified: string | null }>("probe_url", { url: entry.url });
+        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: probe.filename, size: probe.size, supportsRange: probe.supports_range, etag: probe.etag ?? undefined, lastModified: probe.last_modified ?? undefined, status: scheduled ? "scheduled" : "queued" } : d));
+      } catch (e) {
+        setDownloads((prev) => prev.map((d) => d.id === entry.id ? { ...d, filename: entry.url, status: "failed", error: String(e) } : d));
+      }
+    }));
+    return { added: entries.length, skipped: urls.length - fresh.length };
+  }
+
+  function showNotice(msg: string) {
+    setNotice(msg);
+    setTimeout(() => setNotice(""), 6000);
+  }
+
+  // Clipboard detection on window focus: prompt only, never auto-add.
+  useEffect(() => {
+    if (!clipDetect) { setClipPrompt(null); return; }
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const text = await readClipboardText();
+        if (cancelled || !text) return;
+        const found = extractUrls(text)[0];
+        if (!found) return;
+        let hash = 5381;
+        for (let i = 0; i < found.length; i++) hash = ((hash << 5) + hash + found.charCodeAt(i)) >>> 0;
+        const key = String(hash);
+        if (localStorage.getItem("ridm-clipboard-seen") === key) return;
+        if (downloadsRef.current.some((d) => d.url === found)) {
+          localStorage.setItem("ridm-clipboard-seen", key);
+          return;
+        }
+        setClipPrompt(found);
+      } catch { /* clipboard unavailable or empty */ }
+    };
+    const onVisible = () => { if (!document.hidden) void check(); };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { cancelled = true; window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", onVisible); };
+  }, [clipDetect]);
+
+  function dismissClipPrompt() {
+    if (clipPrompt) {
+      let hash = 5381;
+      for (let i = 0; i < clipPrompt.length; i++) hash = ((hash << 5) + hash + clipPrompt.charCodeAt(i)) >>> 0;
+      localStorage.setItem("ridm-clipboard-seen", String(hash));
+    }
+    setClipPrompt(null);
+  }
+
+  // Drag-and-drop URLs, text, or a .txt file full of URLs onto the window.
+  useEffect(() => {
+    let depth = 0;
+    const hasDrop = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).some((t) => ["text/uri-list", "text/plain", "Files"].includes(t));
+    const onEnter = (e: DragEvent) => { if (!hasDrop(e)) return; e.preventDefault(); depth++; setDragOver(true); };
+    const onOver = (e: DragEvent) => { if (hasDrop(e)) e.preventDefault(); };
+    const onLeave = () => { depth = Math.max(0, depth - 1); if (!depth) setDragOver(false); };
+    const onDrop = async (e: DragEvent) => {
+      if (!hasDrop(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragOver(false);
+      let text = e.dataTransfer?.getData("text/uri-list") || e.dataTransfer?.getData("text/plain") || "";
+      const file = Array.from(e.dataTransfer?.files ?? []).find((f) => /\.txt$/i.test(f.name) || f.type.startsWith("text/"));
+      if (!extractUrls(text).length && file) text = await file.text().catch(() => "");
+      const urls = extractUrls(text);
+      if (!urls.length) { showNotice("No download link found in that drop."); return; }
+      if (urls.length === 1) {
+        setBatchMode(false);
+        setUrl(urls[0]);
+        setNewOpen(true);
+      } else {
+        const { added, skipped } = await addUrls(urls);
+        showNotice(`Added ${added} download${added === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}.`);
+      }
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   async function pause(d: Download) {
     await invoke("pause_download", { id: d.id });
@@ -569,6 +679,17 @@ export default function App() {
                             ))}
                           </Select>
                         </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium">Detect download links in clipboard</p>
+                            <p className="text-xs text-zinc-500 mt-0.5">When R-IDM gains focus and the clipboard holds a new link, offer to add it. Never adds automatically.</p>
+                          </div>
+                          <button role="switch" aria-checked={clipDetect} aria-label="Detect download links in clipboard"
+                            onClick={() => { const v = !clipDetect; setClipDetect(v); localStorage.setItem("ridm-clipboard-detect", v ? "1" : "0"); }}
+                            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${clipDetect ? "bg-[var(--ridm-accent)]" : "bg-zinc-300 dark:bg-zinc-700"}`}>
+                            <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${clipDetect ? "left-[22px]" : "left-0.5"}`} />
+                          </button>
+                        </div>
                         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
                           <p className="text-sm font-medium">Extension pairing code</p>
                           <p className="text-xs text-zinc-500 mt-0.5">Paste this into the R-IDM Chrome extension popup so it can send downloads to the app. Regenerating disconnects paired extensions until they get the new code.</p>
@@ -647,18 +768,29 @@ export default function App() {
                     <button onClick={close} aria-label="Close" className="size-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center">×</button>
                   </div>
                   <div className="px-6 py-5">
-                    <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Download URL</label>
-                    <div className="relative mt-2">
-                      <RiLinksLine className="size-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        autoFocus
-                        value={url}
-                        onChange={(e) => setUrl(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
-                        placeholder="https://example.com/file.zip"
-                        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
-                      />
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{batchMode ? "Download URLs" : "Download URL"}</label>
+                      <div className="flex rounded-lg bg-zinc-100 dark:bg-zinc-900 p-0.5 text-xs font-medium">
+                        <button onClick={() => setBatchMode(false)} className={`px-3 py-1 rounded-md ${!batchMode ? "bg-white dark:bg-zinc-800 shadow-sm" : "text-zinc-500"}`}>Single</button>
+                        <button onClick={() => setBatchMode(true)} className={`px-3 py-1 rounded-md ${batchMode ? "bg-white dark:bg-zinc-800 shadow-sm" : "text-zinc-500"}`}>Batch</button>
+                      </div>
                     </div>
+                    {batchMode ? (
+                      <>
+                        <textarea autoFocus value={batchText} onChange={(e) => setBatchText(e.target.value)}
+                          placeholder={"https://example.com/a.zip\nhttps://example.com/b.zip"} rows={6} spellCheck={false}
+                          className="mt-2 w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600 resize-none" />
+                        <p className="text-xs text-zinc-500 mt-1.5">One link per line. {parseBatch(batchText).urls.length} valid{parseBatch(batchText).invalid ? `, ${parseBatch(batchText).invalid} invalid line${parseBatch(batchText).invalid === 1 ? "" : "s"} will be skipped` : ""}. Duplicates already in the list are skipped.</p>
+                      </>
+                    ) : (
+                      <div className="relative mt-2">
+                        <RiLinksLine className="size-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input autoFocus value={url} onChange={(e) => setUrl(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) { addDownload(); close(); } }}
+                          placeholder="https://example.com/file.zip"
+                          className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-sm outline-none focus:border-[var(--ridm-accent)] placeholder:text-zinc-400 dark:placeholder:text-zinc-600" />
+                      </div>
+                    )}
                     <div className="mt-4 grid grid-cols-2 gap-3">
                       <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-3 min-w-0">
                         <p className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5"><RiFolderLine className="size-3.5" />Saving to</p>
@@ -679,7 +811,15 @@ export default function App() {
                   </div>
                   <div className="flex justify-end gap-2 px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 rounded-b-3xl">
                     <button onClick={close} className="px-4 py-2 rounded-lg text-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-900">Cancel</button>
-                    <button onClick={() => { addDownload(); close(); }} disabled={!url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{scheduleWhen > Date.now() ? "Schedule download" : "Add download"}</button>
+                    <button onClick={async () => {
+                      if (batchMode) {
+                        const { urls, invalid } = parseBatch(batchText);
+                        const when = scheduleWhen;
+                        setBatchText(""); setSchedTime(""); close();
+                        const { added, skipped } = await addUrls(urls, when);
+                        showNotice(`Added ${added} download${added === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}` : ""}${invalid ? `, ${invalid} invalid line${invalid === 1 ? "" : "s"}` : ""}.`);
+                      } else { addDownload(); close(); }
+                    }} disabled={batchMode ? !parseBatch(batchText).urls.length : !url.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--ridm-accent)] text-zinc-950 hover:opacity-90 disabled:opacity-50"><RiDownloadLine className="size-4" />{batchMode ? (scheduleWhen > Date.now() ? `Schedule ${parseBatch(batchText).urls.length} downloads` : `Add ${parseBatch(batchText).urls.length} downloads`) : scheduleWhen > Date.now() ? "Schedule download" : "Add download"}</button>
                   </div>
                 </div>
               )}
@@ -807,6 +947,28 @@ export default function App() {
           );
         })}
       </main>
+      {dragOver && (
+        <div className="fixed inset-0 z-[60] bg-zinc-950/60 flex items-center justify-center pointer-events-none">
+          <div className="border-2 border-dashed border-[var(--ridm-accent)] rounded-3xl px-12 py-10 text-center bg-zinc-950/40">
+            <RiDownloadLine className="size-10 mx-auto text-[var(--ridm-accent)]" />
+            <p className="mt-3 text-lg font-semibold text-white">Drop to add download</p>
+            <p className="text-sm text-zinc-300 mt-1">Links, text with links, or a .txt file of links</p>
+          </div>
+        </div>
+      )}
+      {clipPrompt && (
+        <div className="fixed bottom-5 right-5 z-50 w-[360px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xl p-4 animate-[ridm-in_.25s_ease]">
+          <p className="text-sm font-semibold flex items-center gap-2"><RiLinksLine className="size-4 text-[var(--ridm-accent)]" />Download link detected</p>
+          <p className="text-xs text-zinc-500 mt-1 truncate" title={clipPrompt}>{urlLabel(clipPrompt)}</p>
+          <div className="flex justify-end gap-2 mt-3">
+            <Button variant="secondary" onClick={dismissClipPrompt}>Dismiss</Button>
+            <Button onClick={async () => { const u = clipPrompt; dismissClipPrompt(); const { added } = await addUrls([u]); if (added) showNotice("Download added from clipboard."); }}>Add download</Button>
+          </div>
+        </div>
+      )}
+      {notice && !clipPrompt && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-[360px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xl px-4 py-3 text-sm animate-[ridm-in_.25s_ease]">{notice}</div>
+      )}
       {renaming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setRenaming(null)}>
           <div className="w-[420px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5" onClick={(e) => e.stopPropagation()}>

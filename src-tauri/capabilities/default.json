@@ -27,6 +27,7 @@
     },
     "dialog:default",
     "notification:default",
-    "core:window:allow-close"
+    "core:window:allow-close",
+    "clipboard-manager:allow-read-text"
   ]
 }
