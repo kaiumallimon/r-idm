@@ -1,6 +1,6 @@
 [package]
 name = "r-idm"
-version = "0.2.0"
+version = "0.3.0"
 description = "Rust-powered Internet Download Manager"
 authors = ["you"]
 edition = "2024"

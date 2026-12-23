@@ -3,6 +3,41 @@
 All notable changes to R-IDM are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com), versions follow [Semantic Versioning](https://semver.org).
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- Refresh an expired link: paste a fresh signed URL for a paused or failed
+  download and resume the same file from existing pieces, with size and ETag
+  validation so a different file cannot be mixed in
+- Browser Referer and User-Agent forwarding from the extension, for hosts
+  that reject requests without them
+- Clipboard link detection with an Add/Dismiss prompt (Settings toggle),
+  drag-and-drop of links or a .txt list of URLs onto the window, and batch
+  downloads from a multi-line URL list
+- Checksum verification: SHA-256, SHA-1 and MD5, optional expected hash on
+  add with auto-verify on completion, Verify checksum on completed files
+- Start on system boot toggle in Settings
+- Images category with its own subfolder; extension matching is now
+  case-insensitive
+- Capture dialog: editable filename and folder with live category path
+  preview, schedule fields behind a "Schedule for later" toggle
+- Open file action on completed downloads
+
+### Changed
+- Sidebar "Downloading" renamed to "Unfinished"
+- Paused cards decluttered: status and percentage shown once, speed graph
+  collapses when nothing is downloading, index watermark removed
+- Card subtitle shows host and size; full URL lives in Properties
+- Pairing code masked in Settings (first/last characters) and in the
+  extension popup, which hides the input after saving
+
+### Fixed
+- Extension capture now uses the final URL, so Drive downloads that start
+  as blob URLs (rar, xlsx) are captured like PDFs; popup shows the last
+  capture decision for diagnosis
+- Download paths with a leading ~ expand to the real home folder instead
+  of creating a literal ~ folder inside the app directory
+
 ## [0.2.0] - 2026-12-23
 
 Security and reliability hardening before first public release.

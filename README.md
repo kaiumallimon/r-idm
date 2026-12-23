@@ -27,7 +27,7 @@ later, capped with a strict speed limiter, and sorted automatically into
 category folders. A companion Chrome extension can capture browser downloads
 and hand them to R-IDM, including downloads that need you to be logged in.
 
-> **Project status:** R-IDM is young (current release: 0.2.0) and under active
+> **Project status:** R-IDM is young (current release: 0.3.0) and under active
 > development. It is usable for everyday HTTP/HTTPS downloads, but expect
 > rough edges, and please report the ones you find.
 
@@ -85,9 +85,21 @@ and hand them to R-IDM, including downloads that need you to be logged in.
 - **Scheduler** - pick a date and time and the download starts by itself.
   Scheduled downloads survive app restarts; if the time passed while R-IDM
   was closed, the download starts on next launch.
-- **Categories** - Video, Music, Documents, Programs and Compressed downloads
-  are sorted into matching subfolders inside your download folder, IDM-style.
-  The sidebar filters by category and status, with counts.
+- **Categories** - Video, Music, Images, Documents, Programs and Compressed
+  downloads are sorted into matching subfolders inside your download folder,
+  IDM-style. The sidebar filters by category and status (Unfinished,
+  Completed), with counts. Extension matching is case-insensitive.
+- **Refresh expired links** - signed URLs expire; paste a fresh link for a
+  paused or failed download and it resumes the same file from existing
+  pieces. Size and ETag are checked so a different file cannot sneak in.
+- **Clipboard, drag-and-drop and batch** - copy a download link and R-IDM
+  offers to add it (toggle in Settings, never auto-adds), drag links or a
+  .txt list onto the window, or paste many URLs in batch mode.
+- **Checksum verification** - SHA-256, SHA-1 and MD5. Add an expected hash
+  when creating a download for auto-verify on completion, or verify a
+  completed file from its menu.
+- **Start on boot** - optional Settings toggle to launch R-IDM with the
+  system, so scheduled downloads and capture are always ready.
 - **Live speed graph** - each active download shows a smooth speed curve with
   a per-segment strip underneath, so you can see every worker filling in.
 - **Active-first sorting** - downloading, queued, scheduled and paused
@@ -100,17 +112,19 @@ and hand them to R-IDM, including downloads that need you to be logged in.
   Quit from the tray menu when you really want to exit.
 - **Completion notifications** - a desktop notification when a download
   finishes.
-- **File actions** - open folder, copy download URL, copy file path, rename,
-  redownload, properties, and delete (with an optional "also delete the file
-  from disk" checkbox).
+- **File actions** - open file, open folder, copy download URL, copy file
+  path, rename, redownload, refresh link, verify checksum, properties, and
+  delete (with an optional "also delete the file from disk" checkbox).
 - **Persistence** - your download list and settings survive restarts.
   Downloads that were mid-flight come back paused, ready to resume.
 
 ### Browser capture
 
 - **Chrome extension** (Manifest V3) that intercepts browser downloads and
-  shows an always-on-top R-IDM dialog with the filename, size, save folder
-  and an optional schedule, before anything starts.
+  shows an always-on-top R-IDM dialog with editable filename and folder,
+  size, live category path and an optional schedule, before anything starts.
+  It forwards cookies, Referer and User-Agent for hosts that require them,
+  and the popup reports the last capture decision.
 - **Right-click capture** - "Download with R-IDM" on links, images, video and
   audio.
 - **Logged-in downloads work** - the extension passes the site's cookies to
@@ -256,7 +270,10 @@ The extension asks for these permissions, and here is exactly why:
 
 - **Add a download:** click **New download** (or press `Ctrl+N`), paste the
   URL, check the filename, size and save folder, then start it now or set a
-  date and time to schedule it.
+  date and time to schedule it. Batch mode accepts one URL per line; you can
+  also drag links onto the window or copy a link and accept the prompt.
+- **Expired link:** on a paused or failed download, choose **Refresh link**,
+  paste a fresh URL for the same file, and it resumes from existing pieces.
 - **Pause / resume:** use the buttons on the download card. Paused downloads
   keep their finished pieces, even across app restarts.
 - **Queue:** downloads beyond your max-concurrent limit wait automatically
@@ -265,8 +282,8 @@ The extension asks for these permissions, and here is exactly why:
   based on file type, for example `~/Downloads/Video/`. Files that match no
   category go in the main folder. Existing files are never moved.
 - **Search:** `Ctrl+F`, then type part of a filename or URL.
-- **Card menu (three dots):** open folder, copy URL, copy file path, rename,
-  redownload, properties, delete. Clicking a completed card opens its folder.
+- **Card menu (three dots):** open file/folder, copy URL, copy file path,
+  rename, redownload, refresh link, verify checksum, properties, delete.
 - **Tray:** closing the window hides R-IDM to the system tray and downloads
   keep running. Use **Quit** in the tray menu to exit fully. Scheduled
   downloads need the app (or its tray icon) running to start on time.
@@ -282,7 +299,9 @@ restarts.
 | Default segments | 8 | Workers per download, 1 to 32. More is not always faster; see the FAQ |
 | Max concurrent downloads | 3 | How many downloads run at once before the rest queue |
 | Speed limit | Unlimited | Combined cap for all downloads: 512 KB/s, 1, 2, 5 or 10 MB/s |
-| Extension pairing code | Generated on first run | Copy it into the Chrome extension popup to pair; regenerate to disconnect paired extensions |
+| Extension pairing code | Generated on first run | Masked display; Copy copies the real code into the Chrome extension popup to pair; regenerate to disconnect paired extensions |
+| Detect clipboard links | On | Prompt when a copied download link is detected on focus |
+| Start on system boot | Off | Launch R-IDM when the system starts |
 | Theme | Dark | Light, dark, or follow the system |
 | Accent color | Emerald | Highlight color used across the UI |
 
@@ -327,10 +346,8 @@ Honest list, so you know what you are getting:
 
 - HTTP/HTTPS downloads only. No FTP, BitTorrent, or HLS/DASH video stream
   grabbing yet.
-- No batch download (many URLs at once) and no clipboard link detection yet.
 - Servers without byte-range support, and files under 1 MiB, download over a
   single connection. That is a server limitation, not a bug.
-- No built-in checksum verification after download.
 - The Chrome extension is manual-install only, and only tested in Chrome.
   Other Chromium browsers may work but are untested.
 - Scheduled downloads need R-IDM running (tray is fine) to start on time.
@@ -342,12 +359,10 @@ Honest list, so you know what you are getting:
 Ideas being considered, roughly in order of interest. None of these are
 promised, and community input in issues genuinely helps prioritize:
 
-- Clipboard detection and drag-and-drop of download links
-- Batch downloads, including numbered URL patterns (`file01` to `file20`)
+- Numbered URL patterns in batch downloads (`file01` to `file20`)
 - Video grabber for pages with downloadable media
 - Straggler hedging: duplicate-request the last slow pieces on a second
   connection and keep whichever finishes first
-- Checksum verification (MD5/SHA-256) after completion
 - macOS build in the release pipeline
 - Signed Windows installer
 
