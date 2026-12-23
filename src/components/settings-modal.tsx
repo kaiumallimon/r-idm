@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
@@ -6,21 +6,11 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Modal, ModalTrigger } from "@/components/base/modal/modal";
 import { Button } from "@/components/base/buttons/button";
-import { fmt, type Download } from "@/lib/download";
-import {
-  RiAppsLine, RiDownloadLine, RiCheckLine, RiFilmLine, RiMusicLine,
-  RiFileTextLine, RiWindowLine, RiArchiveLine, RiSettings3Line, RiMoreLine, RiMore2Line,
-  RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine, RiImageLine,
-} from "@remixicon/react";
 
-interface SidebarProps {
-  categories: Record<string, string[]>;
-  category: string;
-  onCategory: (c: string) => void;
-  downloads: Download[];
-  inCategory: (d: Download, c: string) => boolean;
-  totalSpeed: number;
-  onNewDownload: () => void;
+import { RiSettings3Line, RiPaletteLine, RiFolderLine, RiSunLine, RiMoonLine, RiComputerLine } from "@remixicon/react";
+
+interface SettingsModalProps {
+  trigger: ReactNode;
   settingsPage: string;
   setSettingsPage: Dispatch<SetStateAction<string>>;
   segments: number;
@@ -47,42 +37,16 @@ interface SidebarProps {
   setDir: Dispatch<SetStateAction<string>>;
 }
 
-export function Sidebar({
-  categories, category, onCategory, downloads, inCategory, totalSpeed, onNewDownload,
+export function SettingsModal({
+  trigger,
   settingsPage, setSettingsPage, segments, setSegments, maxConcurrent, setMaxConcurrent,
   speedLimit, setSpeedLimit, clipDetect, setClipDetect, autostart, setAutostart,
   showNotice, bridgeToken, setBridgeToken, tokenCopied, setTokenCopied,
   theme, setTheme, accents, accent, setAccent, dir, setDir,
-}: SidebarProps) {
+}: SettingsModalProps) {
   return (
-      <aside className="w-52 shrink-0 border-r border-zinc-200 dark:border-zinc-800 p-4 flex flex-col h-full">
-        <div className="flex items-center gap-2.5 -mx-4 px-6 pb-4 mb-4 border-b border-zinc-200 dark:border-zinc-800"><img src="/r-idm-relay-light.svg" alt="R-IDM" className="size-9 rounded-[10px] dark:hidden" /><img src="/r-idm-relay-dark.svg" alt="R-IDM" className="size-9 rounded-[10px] hidden dark:block" /><h1 className="text-lg font-bold tracking-tight leading-tight">R-IDM</h1></div>
-        <nav className="space-y-1">
-          {Object.keys(categories).map((c) => {
-            const Icon = {
-              All: RiAppsLine, Unfinished: RiDownloadLine, Completed: RiCheckLine,
-              Video: RiFilmLine, Music: RiMusicLine, Images: RiImageLine, Documents: RiFileTextLine,
-              Programs: RiWindowLine, Compressed: RiArchiveLine, Others: RiMoreLine, RiMore2Line,
-            }[c] ?? RiAppsLine;
-            return (
-              <button key={c} onClick={() => onCategory(c)}
-                className={`w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg ${category === c ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-white" : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"}`}>
-                <Icon className="size-4 shrink-0" />
-                {c}
-                {downloads.filter((d) => inCategory(d, c)).length > 0 && (
-                  <span className="ml-auto text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">{downloads.filter((d) => inCategory(d, c)).length}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="mt-auto -mx-4 px-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
-          <button onClick={() => onNewDownload()} title="New download (Ctrl+N)" className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200">
-            <RiDownloadLine className={`size-4 shrink-0 ${totalSpeed > 0 ? "animate-bounce text-[var(--ridm-accent)]" : ""}`} />
-            <span className={totalSpeed > 0 ? "font-semibold text-zinc-900 dark:text-white tabular-nums" : ""}>{totalSpeed > 0 ? `${fmt(Math.round(totalSpeed))}/s` : "Idle"}</span>
-          </button>
           <ModalTrigger>
-            <button className="w-full flex items-center gap-2.5 text-left text-sm px-3 py-2 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"><RiSettings3Line className="size-4 shrink-0" />Settings</button>
+            {trigger}
             <Modal size="xl">
               {({ close }) => (
                 <div className="flex h-[520px] max-h-[80vh] -mx-2">
@@ -226,7 +190,5 @@ export function Sidebar({
               )}
             </Modal>
           </ModalTrigger>
-        </div>
-      </aside>
   );
 }

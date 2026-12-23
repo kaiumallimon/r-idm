@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { SearchField } from "@/components/base/search-field/search-field";
 import { Button } from "@/components/base/buttons/button";
-import { CATEGORY_EXTS, categoryDir, categoryOf } from "./categories";
+import { categoryDir, categoryOf } from "./categories";
 import { destDirOf, friendlyError, type Download, type Status } from "@/lib/download";
 import { RenameDialog } from "@/components/dialogs/rename-dialog";
 import { RefreshLinkDialog } from "@/components/dialogs/refresh-link-dialog";
@@ -11,14 +10,20 @@ import { VerifyChecksumDialog } from "@/components/dialogs/verify-checksum-dialo
 import { DeleteDialog } from "@/components/dialogs/delete-dialog";
 import { DuplicateDialog } from "@/components/dialogs/duplicate-dialog";
 import { ClipboardPrompt } from "@/components/dialogs/clipboard-prompt";
-import { Sidebar } from "@/components/sidebar";
+import { SettingsModal } from "@/components/settings-modal";
 import { AddDownloadModal } from "@/components/add-download-modal";
-import { DownloadList } from "@/components/download-list";
+import { CommandBar } from "@/components/main/command-bar";
+import { FilterPills } from "@/components/main/filter-pills";
+import { ActivityLayout } from "@/components/main/activity-layout";
+import { DownloadSection } from "@/components/main/download-section";
+import { RowMenu, type RowMenuState } from "@/components/main/row-menu";
+import { EmptyState, DropOverlay } from "@/components/download";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useSettings } from "@/hooks/useSettings";
 import { useDownloads, type StartDownload } from "@/hooks/useDownloads";
 import { useDownloadActions, type RefreshRestart, type VerifyResult } from "@/hooks/useDownloadActions";
 import { useLinkIntake } from "@/hooks/useLinkIntake";
-import { RiAddLine, RiDownloadLine } from "@remixicon/react";
+import { RiSettings3Line } from "@remixicon/react";
 
 export default function App() {
   const [url, setUrl] = useState("");
@@ -42,6 +47,10 @@ export default function App() {
     return when;
   })();
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [menu, setMenu] = useState<RowMenuState | null>(null);
+  const [topIds, setTopIds] = useState<string[]>([]);
+  const commandRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState("All");
   const [settingsPage, setSettingsPage] = useState("General");
   const [duplicate, setDuplicate] = useState<Download | null>(null);
@@ -67,7 +76,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") { e.preventDefault(); setNewOpen(true); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        document.querySelector<HTMLInputElement>('input[placeholder="Search downloads"]')?.focus();
+        commandRef.current?.focus(); commandRef.current?.select();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -97,13 +106,6 @@ export default function App() {
     clipDetect, downloadsRef, addUrls, showNotice, setBatchMode, setUrl, setNewOpen,
   });
 
-  const categories: Record<string, string[]> = {
-    All: [],
-    Unfinished: [],
-    Completed: [],
-    ...CATEGORY_EXTS,
-    Others: [],
-  };
   const inCategory = (d: Download, c: string) => {
     if (c === "All") return true;
     if (c === "Unfinished") return ["downloading", "paused", "scheduled", "queued", "ready", "probing"].includes(d.status);
@@ -115,69 +117,139 @@ export default function App() {
     downloading: 0, probing: 1, ready: 2, queued: 3,
     scheduled: 4, paused: 5, failed: 6, completed: 7,
   };
+  const searchText = /^https?:\/\/\S+$/i.test(query.trim()) ? "" : query;
   const visible = downloads
-    .filter((d) => (!query || `${d.filename} ${d.url}`.toLowerCase().includes(query.toLowerCase())) && inCategory(d, category))
+    .filter((d) => (!searchText || `${d.filename} ${d.url}`.toLowerCase().includes(searchText.toLowerCase())) && inCategory(d, category))
     .sort((a, b) => statusOrder[a.status] - statusOrder[b.status]
       || (a.status === "scheduled" ? (a.scheduledAt ?? 0) - (b.scheduledAt ?? 0) : 0)
       || (a.status === "completed" ? (b.completedAt ?? 0) - (a.completedAt ?? 0) : 0));
-  const totalSpeed = downloads.filter((d) => d.status === "downloading").reduce((sum, d) => sum + d.speed, 0);
+
+  const openFile = (d: Download) =>
+    openPath(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the file")));
+  const openFolder = (d: Download) =>
+    revealItemInDir(`${destDirOf(d, dir)}/${d.filename}`).catch((e) => alert(friendlyError(e, "open the folder")));
+  const onPrimary = (d: Download) => {
+    if (d.status === "completed") openFile(d);
+    else if (d.status === "failed") { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); setRefreshRestart(null); }
+    else if (d.status === "downloading") pause(d);
+    else if (d.status === "scheduled") {
+      setDownloads((prev) => prev.map((x) => x.id === d.id ? { ...x, scheduledAt: undefined } : x));
+      start({ ...d, scheduledAt: undefined });
+    } else start(d);
+  };
+  const onCancel = async (d: Download) => {
+    await pause(d);
+    setDeleting(d);
+    setDeleteSource(false);
+  };
+  const onPauseAll = () => {
+    for (const d of downloadsRef.current) {
+      if (d.status === "downloading" || d.status === "probing") pause(d);
+    }
+    setDownloads((prev) => prev.map((x) =>
+      x.status === "queued" ? { ...x, status: "paused" as Status, speed: 0 } : x));
+  };
+  const onMenu = (d: Download, e: MouseEvent) => setMenu({ download: d, x: e.clientX, y: e.clientY });
+  const onTopIds = useCallback((ids: string[]) => {
+    setTopIds((prev) => prev.join(",") === ids.join(",") ? prev : ids);
+  }, []);
+  const sectionItems = visible.filter((d) => !topIds.includes(d.id));
+
 
   return (
-    <div className="h-screen overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex select-none">
-      <Sidebar
-        categories={categories} category={category} onCategory={setCategory}
-        downloads={downloads} inCategory={inCategory} totalSpeed={totalSpeed}
-        onNewDownload={() => setNewOpen(true)}
-        settingsPage={settingsPage} setSettingsPage={setSettingsPage}
-        segments={segments} setSegments={setSegments}
-        maxConcurrent={maxConcurrent} setMaxConcurrent={setMaxConcurrent}
-        speedLimit={speedLimit} setSpeedLimit={setSpeedLimit}
-        clipDetect={clipDetect} setClipDetect={setClipDetect}
-        autostart={autostart} setAutostart={setAutostart} showNotice={showNotice}
-        bridgeToken={bridgeToken} setBridgeToken={setBridgeToken}
-        tokenCopied={tokenCopied} setTokenCopied={setTokenCopied}
-        theme={theme} setTheme={setTheme}
-        accents={accents} accent={accent} setAccent={setAccent}
-        dir={dir} setDir={setDir}
-      />
-      <div className="flex-1 min-w-0 flex flex-col h-full relative">
-      <header className="absolute inset-x-0 top-0 z-10 px-6 pt-4 pb-10 flex items-center justify-between gap-4 bg-gradient-to-b from-white via-white/90 to-transparent dark:from-zinc-950 dark:via-zinc-950/90 pointer-events-none [&>*]:pointer-events-auto">
-        <h2 className="text-base font-semibold">{category}</h2>
-        <div className="flex items-center gap-3">
-          <SearchField aria-label="Search downloads" placeholder="Search downloads" value={query} onChange={setQuery} className="w-64" />
-          <Button onClick={() => setNewOpen(true)} title="New download (Ctrl+N)" leadingIcon={RiAddLine} className="shrink-0">New download</Button>
-          <AddDownloadModal
-            newOpen={newOpen} setNewOpen={setNewOpen}
-            url={url} setUrl={setUrl}
-            batchMode={batchMode} setBatchMode={setBatchMode}
-            batchText={batchText} setBatchText={setBatchText}
-            expectedChecksum={expectedChecksum} setExpectedChecksum={setExpectedChecksum}
-            dir={dir} segments={segments}
-            schedDate={schedDate} setSchedDate={setSchedDate}
-            schedTime={schedTime} setSchedTime={setSchedTime}
-            scheduleWhen={scheduleWhen}
-            addDownload={addDownload} addUrls={addUrls} showNotice={showNotice}
+    <div className="ridm-scroll h-screen overflow-y-auto bg-ridm-ground text-ridm-text select-none">
+      <CommandBar
+        value={query}
+        onValue={setQuery}
+        inputRef={commandRef}
+        onSubmitUrl={(u) => { setUrl(u); setBatchMode(false); setQuery(""); setNewOpen(true); }}
+        onAdd={() => {
+          const text = query.trim();
+          if (/^https?:\/\/\S+$/i.test(text)) { setUrl(text); setBatchMode(false); setQuery(""); }
+          setNewOpen(true);
+        }}
+        settingsTrigger={(
+          <SettingsModal
+            trigger={<Button variant="secondary-on-ground" leadingIcon={RiSettings3Line}>Settings</Button>}
+            settingsPage={settingsPage} setSettingsPage={setSettingsPage}
+            segments={segments} setSegments={setSegments}
+            maxConcurrent={maxConcurrent} setMaxConcurrent={setMaxConcurrent}
+            speedLimit={speedLimit} setSpeedLimit={setSpeedLimit}
+            clipDetect={clipDetect} setClipDetect={setClipDetect}
+            autostart={autostart} setAutostart={setAutostart} showNotice={showNotice}
+            bridgeToken={bridgeToken} setBridgeToken={setBridgeToken}
+            tokenCopied={tokenCopied} setTokenCopied={setTokenCopied}
+            theme={theme} setTheme={setTheme}
+            accents={accents} accent={accent} setAccent={setAccent}
+            dir={dir} setDir={setDir}
           />
-        </div>
-      </header>
-
-      <DownloadList
-        visible={visible} dir={dir} onNewDownload={() => setNewOpen(true)}
-        start={start} pause={pause} setDownloads={setDownloads}
-        onDeleteRequest={(d) => { setDeleting(d); setDeleteSource(false); }}
-        onRenameRequest={(d) => { setRenaming(d); setRenameText(d.filename); }}
-        onVerifyRequest={(d) => { setVerifyFor(d); setVerifyText(d.expectedChecksum ?? ""); setVerifyResult(null); }}
-        onRefreshRequest={(d) => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); setRefreshRestart(null); }}
-        onProperties={setPropsFor}
+        )}
       />
-      {dragOver && (
-        <div className="fixed inset-0 z-[60] bg-zinc-950/60 flex items-center justify-center pointer-events-none">
-          <div className="border-2 border-dashed border-[var(--ridm-accent)] rounded-3xl px-12 py-10 text-center bg-zinc-950/40">
-            <RiDownloadLine className="size-10 mx-auto text-[var(--ridm-accent)]" />
-            <p className="mt-3 text-lg font-semibold text-white">Drop to add download</p>
-            <p className="text-sm text-zinc-300 mt-1">Links, text with links, or a .txt file of links</p>
-          </div>
-        </div>
+      <AddDownloadModal
+        newOpen={newOpen} setNewOpen={setNewOpen}
+        url={url} setUrl={setUrl}
+        batchMode={batchMode} setBatchMode={setBatchMode}
+        batchText={batchText} setBatchText={setBatchText}
+        expectedChecksum={expectedChecksum} setExpectedChecksum={setExpectedChecksum}
+        dir={dir} segments={segments}
+        schedDate={schedDate} setSchedDate={setSchedDate}
+        schedTime={schedTime} setSchedTime={setSchedTime}
+        scheduleWhen={scheduleWhen}
+        addDownload={addDownload} addUrls={addUrls} showNotice={showNotice}
+      />
+      <main className="flex flex-col gap-4 px-5 pb-5">
+        {downloads.length === 0 ? (
+          <EmptyState onAdd={() => setNewOpen(true)} />
+        ) : (
+          <>
+            <ActivityLayout
+              downloads={downloads}
+              segments={segments}
+              onPrimary={onPrimary}
+              onPause={pause}
+              onCancel={onCancel}
+              onPauseAll={onPauseAll}
+              onMenu={onMenu}
+              onTopIds={onTopIds}
+            />
+            <FilterPills category={category} allCount={downloads.length} onCategory={(c) => { setCategory(c); setShowAll(false); }} />
+            {sectionItems.length === 0 && topIds.length === 0 ? (
+              <p className="rounded-[18px] bg-ridm-surface px-4 py-5 text-ridm-body text-ridm-muted">
+                No downloads match{searchText ? ` "${searchText}"` : ""} in {category}.
+              </p>
+            ) : (
+              <DownloadSection
+                items={sectionItems}
+                showAll={showAll}
+                onShowAll={setShowAll}
+                onPrimary={onPrimary}
+                onMenu={onMenu}
+              />
+            )}
+          </>
+        )}
+      </main>
+      {dragOver && <DropOverlay />}
+      {menu && (
+        <RowMenu
+          state={menu}
+          onClose={() => setMenu(null)}
+          actions={{
+            onOpenFile: openFile,
+            onOpenFolder: openFolder,
+            onCopyLink: (d) => navigator.clipboard.writeText(d.url),
+            onCopyPath: (d) => navigator.clipboard.writeText(`${destDirOf(d, dir)}/${d.filename}`),
+            onRename: (d) => { setRenaming(d); setRenameText(d.filename); },
+            onRedownload: (d) => setDownloads((prev) => prev.map((x) => x.id === d.id
+              ? { ...x, downloaded: 0, segments: [], status: "queued" as Status, checksumStatus: undefined, checksum: undefined }
+              : x)),
+            onRefreshLink: (d) => { setRefreshing(d); setRefreshUrl(""); setRefreshError(""); setRefreshRestart(null); },
+            onVerifyChecksum: (d) => { setVerifyFor(d); setVerifyText(d.expectedChecksum ?? ""); setVerifyResult(null); },
+            onProperties: setPropsFor,
+            onDelete: (d) => { setDeleting(d); setDeleteSource(false); },
+            onRetry: (d) => start(d),
+          }}
+        />
       )}
       {clipPrompt && (
         <ClipboardPrompt url={clipPrompt} onDismiss={dismissClipPrompt}
@@ -246,7 +318,6 @@ export default function App() {
             setTimeout(() => start(renamed, true), 0);
           }} />
       )}
-      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { RiPauseLine } from "@remixicon/react";
+import { RiExternalLinkLine, RiPauseLine, RiPlayLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { fmt, type Download } from "@/lib/download";
 import { PieceMap } from "./piece-map";
@@ -9,7 +9,7 @@ export interface DownloadLaneProps extends DownloadCallbacks {
 }
 
 /** Parallel layout lane, design.md s6: panel radius 24, padding 20, gap 12. */
-export function DownloadLane({ download: d, onPause, onCancel }: DownloadLaneProps) {
+export function DownloadLane({ download: d, onPause, onCancel, onPrimary }: DownloadLaneProps) {
   const speed = speedParts(d.speed);
   const meta = [
     d.size ? `${fmt(d.downloaded)} of ${fmt(d.size)}` : fmt(d.downloaded),
@@ -36,6 +36,11 @@ export function DownloadLane({ download: d, onPause, onCancel }: DownloadLanePro
         )}
         {onCancel && (
           <Button variant="panel" onClick={() => onCancel(d)}>Cancel</Button>
+        )}
+        {onPrimary && (
+          <Button variant="live" leadingIcon={d.status === "completed" ? RiExternalLinkLine : RiPlayLine} onClick={() => onPrimary(d)}>
+            {d.status === "completed" ? "Open" : "Resume"}
+          </Button>
         )}
       </div>
     </article>

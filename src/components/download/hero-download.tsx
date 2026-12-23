@@ -1,4 +1,4 @@
-import { RiPauseLine } from "@remixicon/react";
+import { RiExternalLinkLine, RiPauseLine, RiPlayLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { fmt, type Download } from "@/lib/download";
 import { PieceMap } from "./piece-map";
@@ -11,7 +11,7 @@ export interface HeroDownloadProps extends DownloadCallbacks {
 
 /** design.md s6: panel radius 28, padding 26, gap 32, two columns,
  * piece map 520 wide (360 below 1000px window, s9). */
-export function HeroDownload({ download: d, connections, onPause, onCancel }: HeroDownloadProps) {
+export function HeroDownload({ download: d, connections, onPause, onCancel, onPrimary }: HeroDownloadProps) {
   const speed = speedParts(d.speed);
   const conns = connections ?? (d.segments.length || undefined);
   const meta = [
@@ -34,6 +34,11 @@ export function HeroDownload({ download: d, connections, onPause, onCancel }: He
           )}
           {onCancel && (
             <Button variant="panel" onClick={() => onCancel(d)}>Cancel</Button>
+          )}
+          {onPrimary && (
+            <Button variant="live" leadingIcon={d.status === "completed" ? RiExternalLinkLine : RiPlayLine} onClick={() => onPrimary(d)}>
+              {d.status === "completed" ? "Open" : "Resume"}
+            </Button>
           )}
         </div>
       </div>

@@ -1140,6 +1140,7 @@
   --ridm-accent-on: #ffffff;
   --ridm-danger: #c6283d;
   --ridm-danger-soft: #ffe0e4;
+  --ridm-danger-on-panel: #ff8fa3;
   --ridm-success-soft: #cdf3df;
   --ridm-drop-soft: #dfe3ff;
   --ridm-badge-video: #ffd6e7;
@@ -1253,6 +1254,7 @@
   --color-ridm-accent-text: var(--ridm-accent-text);
   --color-ridm-danger: var(--ridm-danger);
   --color-ridm-danger-soft: var(--ridm-danger-soft);
+  --color-ridm-danger-on-panel: var(--ridm-danger-on-panel);
   --color-ridm-success-soft: var(--ridm-success-soft);
   --color-ridm-drop-soft: var(--ridm-drop-soft);
   --color-ridm-accent-on: var(--ridm-accent-on);
