@@ -1,4 +1,5 @@
 mod cancel;
+mod disk;
 mod progress;
 mod state;
 mod writer;
@@ -365,9 +366,11 @@ where
     };
     let segments = segments.min(32) as u64;
     let part = total / segments;
+    disk::ensure_free_space(dest, total)?;
     // Preallocate the file so each task can write at its offset.
     {
         let file = std::fs::File::create(dest)?;
+        disk::mark_sparse(&file);
         file.set_len(total)?;
     }
     let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -614,10 +617,12 @@ where
             }
         }
     }
+    disk::ensure_free_space(dest, total)?;
     {
         // Create if missing; set_len also truncates a stale file when
         // resume state was discarded (changed file) or size changed.
         let file = std::fs::OpenOptions::new().write(true).create(true).open(dest)?;
+        disk::mark_sparse(&file);
         file.set_len(total)?;
     }
     let completed_bytes: u64 = (0..piece_count)
