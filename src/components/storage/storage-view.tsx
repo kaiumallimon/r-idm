@@ -6,7 +6,10 @@ import {
   type StorageCategory,
 } from "@/lib/storage-stats";
 import { CategoryBars } from "./category-bars";
+import { FolderBreakdown } from "./folders";
 import { GrowthChart } from "./growth-chart";
+import { LargestFiles } from "./largest-files";
+import { StatusCleanup } from "./status-cleanup";
 import { StorageHero } from "./storage-hero";
 
 export interface StorageViewProps {
@@ -14,6 +17,9 @@ export interface StorageViewProps {
   baseDir: string;
   onDone: () => void;
   onCategory: (category: StorageCategory) => void;
+  onOpenFile: (download: Download) => void;
+  onDelete: (download: Download) => void;
+  onDeleteUnfinished: (candidates: Download[]) => Promise<void>;
 }
 
 /** Full-window storage analysis, like Settings: Done or Escape returns. */
@@ -22,15 +28,29 @@ export function StorageView({
   baseDir,
   onDone,
   onCategory,
+  onOpenFile,
+  onDelete,
+  onDeleteUnfinished,
 }: StorageViewProps) {
   const stats = useMemo(
     () => computeStorageStats(downloads, baseDir),
     [downloads, baseDir],
   );
+  // Cleanup candidates: everything neither completed nor active. Failed
+  // partials are included; their bytes are part of reclaimableBytes.
+  const candidates = useMemo(
+    () => downloads.filter(
+      (d) => d.status !== "completed" && d.status !== "downloading" && d.status !== "probing",
+    ),
+    [downloads],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onDone();
+      if (e.key !== "Escape") return;
+      // A dialog above Storage (delete confirmations) owns Escape.
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
+      onDone();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -56,6 +76,15 @@ export function StorageView({
           <StorageHero stats={stats} />
           <CategoryBars categories={stats.categories} onCategory={onCategory} />
           <GrowthChart growth={stats.growth} />
+          <LargestFiles entries={stats.largest} onOpenFile={onOpenFile} onDelete={onDelete} />
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <FolderBreakdown folders={stats.folders} />
+            <StatusCleanup
+              stats={stats}
+              candidates={candidates}
+              onDeleteUnfinished={onDeleteUnfinished}
+            />
+          </div>
         </div>
       )}
     </div>

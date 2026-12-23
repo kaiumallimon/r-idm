@@ -245,6 +245,22 @@ export default function App() {
           baseDir={dir}
           onDone={() => setStorageOpen(false)}
           onCategory={(c) => { setCategory(c); setShowAll(false); setStorageOpen(false); }}
+          onOpenFile={openFile}
+          onDelete={(d) => { setDeleting(d); setDeleteSource(false); }}
+          onDeleteUnfinished={async (candidates) => {
+            let removed = 0;
+            let failed = 0;
+            for (const d of candidates) {
+              // Re-check live state: never remove a download that became
+              // active or completed after the confirmation opened.
+              const current = downloadsRef.current.find((x) => x.id === d.id);
+              if (!current || current.status === "completed" || current.status === "downloading" || current.status === "probing") continue;
+              try { await remove(current, true); removed += 1; }
+              catch { failed += 1; }
+            }
+            if (removed) showNotice(`Removed ${removed} unfinished download${removed === 1 ? "" : "s"}.`);
+            if (failed) showError(`Could not delete ${failed} unfinished download${failed === 1 ? "" : "s"}. The partial files may be in use.`);
+          }}
         />
       ) : (
       <CommandBar
